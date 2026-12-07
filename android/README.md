@@ -41,6 +41,65 @@ Want to try the latest features before they're officially released? You can grab
 > [!WARNING]
 > These builds are automatically generated from the latest code and may contain new features and bug fixes that haven't been included in a stable release yet. However, please note that they may also be less stable than official releases, so use them at your own risk.
 
+## Build and install a signed release
+
+You need JDK 21, the Android SDK (platform 37) with NDK `30.0.14904198` and CMake `3.22.1`, and a phone on Android 13 or newer with USB debugging enabled. `adb` is in the SDK's `platform-tools` folder; add that folder to your `PATH` or use the full path.
+
+### 1. Create a signing key (once)
+
+```bash
+mkdir -p ~/keys
+```
+
+```bash
+keytool -genkeypair -v -keystore ~/keys/librepods-release.jks -alias librepods -keyalg RSA -keysize 4096 -validity 10000
+```
+
+`keytool` asks you to choose a password. Back up the `.jks` file and its password: without them you cannot update an app that was signed with this key.
+
+### 2. Add the key to `local.properties` (once)
+
+Add these lines to `android/local.properties`. Use the full path to the key, because `~` is not expanded here.
+
+```properties
+RELEASE_STORE_FILE=/full/path/to/keys/librepods-release.jks
+RELEASE_STORE_PASSWORD=<your password>
+RELEASE_KEY_ALIAS=librepods
+RELEASE_KEY_PASSWORD=<your password>
+```
+
+All four must be set, otherwise the release APK is left unsigned. Once they are set, debug builds are signed with this key too.
+
+> [!CAUTION]
+> Never commit `local.properties` or the `.jks` file. `local.properties` is already ignored by git.
+
+### 3. Remove a build signed with a different key (only if needed)
+
+Android refuses to install over an app signed with a different key, such as an older debug build, a GitHub release or the Play Store version. Uninstall that one first:
+
+```bash
+adb uninstall me.kavishdevar.librepods
+```
+
+> [!WARNING]
+> This permanently clears the app's settings and permissions on the phone.
+
+### 4. Build and install
+
+Connect the phone, then run this from the `android` folder:
+
+```bash
+./gradlew installFossRelease
+```
+
+To build the APK without installing it:
+
+```bash
+./gradlew assembleFossRelease
+```
+
+The APK is written to `android/app/build/outputs/apk/foss/release/app-foss-release.apk`. For later updates signed with the same key, only this step is needed.
+
 ## Screenshots
 
 |                                                                                 |                                            |                                                                      |

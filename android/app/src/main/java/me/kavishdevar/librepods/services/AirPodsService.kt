@@ -114,6 +114,7 @@ import me.kavishdevar.librepods.presentation.overlays.PopupWindow
 import me.kavishdevar.librepods.presentation.widgets.BatteryWidget
 import me.kavishdevar.librepods.presentation.widgets.NoiseControlWidget
 import me.kavishdevar.librepods.utils.Announcer
+import me.kavishdevar.librepods.utils.ConnectionChime
 import me.kavishdevar.librepods.utils.GestureDetector
 import me.kavishdevar.librepods.utils.HeadTracking
 import me.kavishdevar.librepods.utils.MediaController
@@ -395,6 +396,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         aacpManager = AACPManager()
         initializeAACPManagerCallback()
         aacpManager.disconnectListeners.add { leftBehindMonitor.onDisconnected() }
+        aacpManager.disconnectListeners.add { connectionChime.onDisconnected() }
+        aacpManager.disconnectListeners.add { MediaController.dropEarDetectionPause() }
 
         attManager = ATTManagerv2()
 
@@ -615,6 +618,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             override fun onCallStateChanged(state: Int) {
                 when (state) {
                     TelephonyManager.CALL_STATE_RINGING -> {
+                        isRinging = true
                         val leAvailableForAudio =
                             bleManager.getMostRecentStatus()?.isLeftInEar == true || bleManager.getMostRecentStatus()?.isRightInEar == true
 //                        if ((CrossDevice.isAvailable && !isConnectedLocally && earDetectionNotification.status.contains(0x00)) || leAvailableForAudio) CoroutineScope(Dispatchers.IO).launch {
@@ -637,13 +641,18 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                             takeOver("call")
                         }
                         isInCall = true
+                        isRinging = false
                         autoAnswerJob?.cancel()
                         announcer?.stop()
+                        // Answered on the phone, by a stem press or by auto-answer: a later nod or shake must do nothing.
+                        stopCallGestures()
                     }
 
                     TelephonyManager.CALL_STATE_IDLE -> {
                         isInCall = false
+                        isRinging = false
                         autoAnswerJob?.cancel()
+                        stopCallGestures()
                         gestureDetector?.stopDetection()
                     }
                 }
@@ -784,6 +793,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                                 if (profile == BluetoothProfile.A2DP) {
                                     val connectedDevices = proxy.connectedDevices
                                     if (connectedDevices.isNotEmpty()) {
+                                        // Already connected when the service started: no connect chime.
+                                        connectionChime.markAlreadyConnected()
 //                                        if (!CrossDevice.isAvailable) {
                                         CoroutineScope(Dispatchers.IO).launch {
                                             connectToSocket(bluetoothAdapter, device)
@@ -1358,7 +1369,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     MediaController.userPlayedTheMedia = true
                 }
             } else if (newInEarData == listOf(false, false)) {
-                MediaController.sendPause(force = true)
+                MediaController.pauseForEarDetection(force = true)
                 if (config.disconnectWhenNotWearing) {
                     disconnectAudio(this@AirPodsService, device)
                 }
@@ -1367,8 +1378,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             val nowSingle = newInEarData.count { it } == 1
 
             if (wasNone && nowSingle) {
-                MediaController.sendPlay()
-                MediaController.iPausedTheMedia = false
+                MediaController.resumeForEarDetection()
                 return
             }
 
@@ -1390,11 +1400,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             if (newInEarData.sorted() != inEarData.sorted()) {
                 if (inEar) {
                     if (!justEnabledA2dp) {
-                        MediaController.sendPlay()
-                        MediaController.iPausedTheMedia = false
+                        MediaController.resumeForEarDetection()
                     }
                 } else {
-                    MediaController.sendPause()
+                    MediaController.pauseForEarDetection()
                 }
             }
         }
@@ -1421,8 +1430,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     if (state == BluetoothProfile.STATE_CONNECTED && previousState != BluetoothProfile.STATE_CONNECTED && device?.address == this@AirPodsService.device?.address) {
 
                         Log.d("MediaController", "A2DP connected, sending play command")
-                        MediaController.sendPlay()
-                        MediaController.iPausedTheMedia = false
+                        MediaController.resumeForEarDetection()
 
                         context.unregisterReceiver(this)
                     }
@@ -1553,8 +1561,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         when (key) {
             "name" -> config.deviceName = preferences.getString(key, "AirPods") ?: "AirPods"
             "mac_address" -> macAddress = preferences.getString(key, "") ?: ""
-            "automatic_ear_detection" -> config.earDetectionEnabled =
-                preferences.getBoolean(key, true)
+            "automatic_ear_detection" -> {
+                config.earDetectionEnabled = preferences.getBoolean(key, true)
+                if (!config.earDetectionEnabled) MediaController.dropEarDetectionPause()
+            }
 
             "conversation_awareness_pause_music" -> config.conversationAwarenessPauseMusic =
                 preferences.getBoolean(key, false)
@@ -1732,6 +1742,10 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     private var gestureDetector: GestureDetector? = null
     private var isInCall = false
+    // True only while a call rings; head gestures may answer or decline only then.
+    private var isRinging = false
+    // True while the gesture detector is listening for a nod/shake on a ringing call.
+    private var listeningForCallGesture = false
     private var autoAnswerJob: Job? = null
 
     /**
@@ -2278,7 +2292,11 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     fun handleIncomingCall() {
-        if (isInCall) return
+        // Also reached after a takeover reconnect, by which time the call may already be answered or over.
+        if (isInCall || !isRinging) {
+            handleIncomingCallOnceConnected = false
+            return
+        }
         if (config.headGestures) {
             initGestureDetector()
             // A call takes over from a pending nod/shake for an announced message.
@@ -2289,17 +2307,25 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             }
             startHeadTracking()
             // While ringing the AirPods send head tracking at the slow in-call rate.
+            listeningForCallGesture = true
             gestureDetector?.startDetection(expectSlowSamples = true) { accepted ->
-                if (accepted) {
-                    answerCall()
-                    handleIncomingCallOnceConnected = false
-                } else {
-                    rejectCall()
-                    handleIncomingCallOnceConnected = false
-                }
+                listeningForCallGesture = false
+                handleIncomingCallOnceConnected = false
+                // The call stopped ringing before the gesture landed: nothing to answer or decline.
+                if (!isRinging) return@startDetection
+                if (accepted) answerCall() else rejectCall()
             }
 
         }
+    }
+
+    /** Stops listening for a call nod/shake once the call has stopped ringing, however that happened. */
+    private fun stopCallGestures() {
+        handleIncomingCallOnceConnected = false
+        if (!listeningForCallGesture) return
+        listeningForCallGesture = false
+        Log.d(TAG, "Call no longer ringing, stopping head gesture detection")
+        gestureDetector?.stopDetection()
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -2950,6 +2976,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     setupStemActions()
                     heartRateMonitor.onConnected()
                     leftBehindMonitor.onConnected()
+                    connectionChime.onConnected()
 
                     while (socket.isConnected) {
                         try {
@@ -3124,6 +3151,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         HeartRateMonitor(this, aacpManager) { config.airpodsVersion3.ifEmpty { airpodsInstance?.version3 } }
     }
     val workoutTracker by lazy { WorkoutTracker(this, heartRateMonitor) }
+    private val connectionChime by lazy { ConnectionChime(this, sharedPreferences) }
     // Created on the main thread, stopped from the AACP reader thread too.
     @Volatile
     private var announcer: Announcer? = null
@@ -3377,6 +3405,8 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         voiceRecognitionManager.close()
         announcer?.shutdown()
         announcer = null
+        connectionChime.release()
+        MediaController.dropEarDetectionPause()
 
         try {
             unregisterReceiver(bluetoothReceiver)

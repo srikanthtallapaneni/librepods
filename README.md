@@ -102,6 +102,7 @@ Check out [PR #655](https://github.com/librepods-org/librepods/pull/655).
 # Installation
 
 - [**Android**](/android/README.md)
+  - [Build and install a signed release](/android/README.md#build-and-install-a-signed-release)
 - [**Linux**](/linux/README.md)
 
 # VendorID Spoofing

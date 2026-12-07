@@ -228,6 +228,13 @@ fun AirPodsDeviceSettingsScreen(
                         onCheckedChange = appSettingsViewModel::setBatteryAlerts
                     )
 
+                    StyledToggle(
+                        label = stringResource(R.string.connection_sounds),
+                        description = stringResource(R.string.connection_sounds_description),
+                        checked = appState.connectionSounds,
+                        onCheckedChange = appSettingsViewModel::setConnectionSounds
+                    )
+
                     // The notification listener is only in the FOSS build (Play restricts notification access).
                     if (!BuildConfig.PLAY_BUILD) {
                         // Shown on only when notification access is actually granted.

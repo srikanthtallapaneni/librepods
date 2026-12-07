@@ -21,6 +21,8 @@
 package me.kavishdevar.librepods.utils
 
 import android.content.SharedPreferences
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.os.Build
@@ -65,6 +67,22 @@ object MediaController {
 
     private var lastPlayWithReplay: Boolean = false
     private var lastPlayTime: Long = 0L
+
+    // Time for a player to act on the pause key before falling back to audio focus.
+    private const val PAUSE_KEY_CHECK_MS = 500L
+    private val mediaAttributes by lazy {
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+            .build()
+    }
+    // Non-null while we hold audio focus to keep an app paused.
+    private var pauseFocusRequest: AudioFocusRequest? = null
+    private val pauseWithFocusIfStillPlaying = Runnable { takeFocusIfStillPlaying() }
+    private val delayedResume = Runnable { resumeForEarDetection() }
+    private var earPauseAt = 0L
+    // Media players running before the pause key, to tell whether the key stopped one.
+    private var playersBeforePause = 0
 
     fun initialize(audioManager: AudioManager, sharedPreferences: SharedPreferences) {
         if (this::audioManager.isInitialized) {
@@ -279,6 +297,16 @@ object MediaController {
     @Synchronized
     fun sendPlay(replayWhenPaused: Boolean = false, force: Boolean = false) {
         Log.d("MediaController", "Sending play with iPausedTheMedia: $iPausedTheMedia, replayWhenPaused: $replayWhenPaused, force: $force")
+        pauseFocusRequest?.let { request ->
+            // Paused by taking audio focus: a play key could start a different app instead.
+            Log.d("MediaController", "Giving audio focus back so the paused app resumes")
+            pauseFocusRequest = null
+            iPausedTheMedia = false
+            pausedWhileTakingOver = false
+            lastSelfActionAt = SystemClock.uptimeMillis()
+            audioManager.abandonAudioFocusRequest(request)
+            return
+        }
         if (replayWhenPaused) {
             lastPlayWithReplay = true
             lastPlayTime = SystemClock.uptimeMillis()
@@ -307,6 +335,105 @@ object MediaController {
         if (pausedWhileTakingOver) {
             Log.d("MediaController", "Setting pausedWhileTakingOver to false")
             pausedWhileTakingOver = false
+        }
+    }
+
+    /**
+     * Pauses media because an AirPod left the ear. Media keys only reach apps with a media session,
+     * so apps without one (Facebook videos, for example) are paused by taking audio focus instead.
+     */
+    @Synchronized
+    fun pauseForEarDetection(force: Boolean = false) {
+        handler.removeCallbacks(delayedResume)
+        handler.removeCallbacks(pauseWithFocusIfStillPlaying)
+        val players = mediaPlayerCount()
+        // Keep the first count when the second AirPod comes out of an already paused session.
+        if (!iPausedTheMedia || players > playersBeforePause) playersBeforePause = players
+        sendPause(force)
+        if (iPausedTheMedia) {
+            earPauseAt = SystemClock.uptimeMillis()
+            handler.postDelayed(pauseWithFocusIfStillPlaying, PAUSE_KEY_CHECK_MS)
+        }
+    }
+
+    /** Resumes what [pauseForEarDetection] paused, the same way it was paused. */
+    @Synchronized
+    fun resumeForEarDetection() {
+        handler.removeCallbacks(delayedResume)
+        handler.removeCallbacks(pauseWithFocusIfStillPlaying)
+        val sincePause = SystemClock.uptimeMillis() - earPauseAt
+        if (iPausedTheMedia && pauseFocusRequest == null && sincePause < PAUSE_KEY_CHECK_MS) {
+            // The player may still be acting on the pause key, so it's too early to tell if it paused.
+            handler.postDelayed(delayedResume, PAUSE_KEY_CHECK_MS - sincePause)
+            return
+        }
+        if (pauseFocusRequest == null && playersBeforePause > 0 && mediaPlayerCount() >= playersBeforePause) {
+            // A play key could start a different app on top of what is already playing.
+            Log.d("MediaController", "Media is already playing, not sending play")
+            pausedWhileTakingOver = false
+        } else {
+            sendPlay()
+        }
+        iPausedTheMedia = false
+    }
+
+    /**
+     * Forgets an ear detection pause (AirPods disconnected, or the setting was turned off) without
+     * the paused app resuming, which could be on the phone speaker.
+     */
+    @Synchronized
+    fun dropEarDetectionPause() {
+        handler.removeCallbacks(delayedResume)
+        handler.removeCallbacks(pauseWithFocusIfStillPlaying)
+        val held = pauseFocusRequest ?: return
+        // A permanent gain turns the app's transient loss into a permanent one, so it stays paused.
+        val permanent = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(mediaAttributes)
+            .setOnAudioFocusChangeListener({ }, handler)
+            .build()
+        if (audioManager.requestAudioFocus(permanent) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            // Refused during a call. Keep holding, or the app would resume when the call ends.
+            Log.w("MediaController", "Couldn't make the pause permanent, keeping audio focus")
+            return
+        }
+        pauseFocusRequest = null
+        iPausedTheMedia = false
+        audioManager.abandonAudioFocusRequest(held)
+        audioManager.abandonAudioFocusRequest(permanent)
+    }
+
+    @Synchronized
+    private fun takeFocusIfStillPlaying() {
+        if (!iPausedTheMedia || pauseFocusRequest != null) return
+        val players = mediaPlayerCount()
+        // Fewer players than before means the pause key worked.
+        if (players == 0 || players < playersBeforePause) return
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+            .setAudioAttributes(mediaAttributes)
+            .setOnAudioFocusChangeListener(::onPauseFocusChanged, handler)
+            .build()
+        lastSelfActionAt = SystemClock.uptimeMillis()
+        val result = audioManager.requestAudioFocus(request)
+        Log.d("MediaController", "Media ignored the pause key, requested audio focus: $result")
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) pauseFocusRequest = request
+    }
+
+    @Synchronized
+    private fun onPauseFocusChanged(change: Int) {
+        // Only a permanent loss means the user started something else; don't resume over it.
+        if (change != AudioManager.AUDIOFOCUS_LOSS) return
+        val request = pauseFocusRequest ?: return
+        Log.d("MediaController", "Another app took audio focus, nothing to resume")
+        pauseFocusRequest = null
+        iPausedTheMedia = false
+        audioManager.abandonAudioFocusRequest(request)
+    }
+
+    // Unlike isMusicActive, which stays true for a few seconds after a pause, this updates at once.
+    private fun mediaPlayerCount(): Int = audioManager.activePlaybackConfigurations.count {
+        when (it.audioAttributes.usage) {
+            AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_UNKNOWN -> true
+            else -> false
         }
     }
 

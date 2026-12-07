@@ -302,6 +302,8 @@
     <string name="battery_alerts">Battery Alerts</string>
     <string name="battery_alerts_description" formatted="false">Notify when an AirPod or the case drops to 20% and 10%, and when the case finishes charging.</string>
     <string name="battery_alerts_channel">AirPods battery alerts</string>
+    <string name="connection_sounds">Connection Sounds</string>
+    <string name="connection_sounds_description">Play a soft chime when your AirPods connect or disconnect. Not played during calls, and the disconnect chime stays quiet when the phone is on silent or vibrate.</string>
     <string name="battery_low_left">Left AirPod battery low</string>
     <string name="battery_low_right">Right AirPod battery low</string>
     <string name="battery_low_case">Charging case battery low</string>

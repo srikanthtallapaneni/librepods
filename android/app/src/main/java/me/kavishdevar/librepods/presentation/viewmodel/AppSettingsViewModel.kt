@@ -41,6 +41,7 @@ data class AppSettingsUiState(
     val m3eEnabled: Boolean = false,
     val engraving: String = "",
     val batteryAlerts: Boolean = true,
+    val connectionSounds: Boolean = true,
     val announceNotifications: Boolean = false,
     val announceCalls: Boolean = false,
     val autoAnswerCalls: Boolean = false,
@@ -164,6 +165,7 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
                 m3eEnabled = sharedPreferences.getBoolean("m3e_enabled", true),
                 engraving = Engraving.read(sharedPreferences),
                 batteryAlerts = sharedPreferences.getBoolean("battery_alerts", true),
+                connectionSounds = sharedPreferences.getBoolean("connection_sounds", true),
                 announceNotifications = sharedPreferences.getBoolean("announce_notifications", false),
                 announceCalls = sharedPreferences.getBoolean("announce_calls", false),
                 autoAnswerCalls = sharedPreferences.getBoolean("auto_answer_calls", false),
@@ -277,6 +279,11 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     fun setBatteryAlerts(enabled: Boolean) {
         sharedPreferences.edit { putBoolean("battery_alerts", enabled) }
         _uiState.update { it.copy(batteryAlerts = enabled) }
+    }
+
+    fun setConnectionSounds(enabled: Boolean) {
+        sharedPreferences.edit { putBoolean("connection_sounds", enabled) }
+        _uiState.update { it.copy(connectionSounds = enabled) }
     }
 
     fun setAnnounceNotifications(enabled: Boolean) {
