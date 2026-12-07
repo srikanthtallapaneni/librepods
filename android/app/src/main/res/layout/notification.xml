@@ -33,55 +33,66 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
+        android:background="@drawable/notification_mode_track"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:padding="3dp">
 
         <ImageView
             android:id="@+id/notification_off_button"
-            android:layout_width="34dp"
+            android:layout_width="36dp"
             android:layout_height="34dp"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/notification_mode_unselected_bg"
             android:contentDescription="@string/off"
-            android:padding="7dp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="7dp"
             android:scaleType="fitCenter"
             android:src="@drawable/noise_cancellation"
-            android:tint="#FF8E8E93"
+            android:tint="@color/notification_mode_icon"
             android:visibility="gone" />
 
         <ImageView
             android:id="@+id/notification_transparency_button"
-            android:layout_width="34dp"
+            android:layout_width="36dp"
             android:layout_height="34dp"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/notification_mode_unselected_bg"
             android:contentDescription="@string/transparency"
-            android:padding="7dp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="7dp"
             android:scaleType="fitCenter"
             android:src="@drawable/transparency"
-            android:tint="#FF8E8E93" />
+            android:tint="@color/notification_mode_icon" />
 
         <ImageView
             android:id="@+id/notification_adaptive_button"
-            android:layout_width="34dp"
+            android:layout_width="36dp"
             android:layout_height="34dp"
-            android:layout_marginEnd="6dp"
-            android:background="@drawable/notification_mode_unselected_bg"
             android:contentDescription="@string/adaptive"
-            android:padding="7dp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="7dp"
             android:scaleType="fitCenter"
             android:src="@drawable/adaptive"
-            android:tint="#FF8E8E93" />
+            android:tint="@color/notification_mode_icon" />
 
         <ImageView
             android:id="@+id/notification_anc_button"
-            android:layout_width="34dp"
+            android:layout_width="36dp"
             android:layout_height="34dp"
-            android:background="@drawable/notification_mode_unselected_bg"
             android:contentDescription="@string/noise_cancellation"
-            android:padding="7dp"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="7dp"
             android:scaleType="fitCenter"
             android:src="@drawable/noise_cancellation"
-            android:tint="#FF8E8E93" />
+            android:tint="@color/notification_mode_icon" />
     </LinearLayout>
+
+    <ImageView
+        android:id="@+id/notification_reconnect_button"
+        android:layout_width="48dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="8dp"
+        android:background="@drawable/notification_mode_track"
+        android:contentDescription="@string/notification_reconnect"
+        android:padding="9dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_bluetooth"
+        android:visibility="gone" />
 </LinearLayout>

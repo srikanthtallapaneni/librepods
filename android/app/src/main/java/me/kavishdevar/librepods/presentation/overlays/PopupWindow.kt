@@ -151,6 +151,10 @@ class PopupWindow(
             }
         }
         mWindowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+
+        if (usesMaterialStyle(context)) {
+            mView.foreground = GlassRimDrawable.forPopup(context)
+        }
     }
 
     @SuppressLint("InlinedApi", "SetTextI18s")

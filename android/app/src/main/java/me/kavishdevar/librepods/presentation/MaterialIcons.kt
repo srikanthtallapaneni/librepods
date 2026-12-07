@@ -171,6 +171,111 @@ object MaterialIcons {
 
     private var _headset_off: ImageVector? = null
 
+    val bolt: ImageVector
+        get() {
+            if (_bolt != null) {
+                return _bolt!!
+            }
+            _bolt =
+                ImageVector.Builder(
+                    name = "bolt",
+                    defaultWidth = 24.dp,
+                    defaultHeight = 24.dp,
+                    viewportWidth = 24f,
+                    viewportHeight = 24f,
+                )
+                    .apply {
+                        path(fill = SolidColor(Color.Black)) {
+                            moveTo(13f, 2f)
+                            lineTo(5f, 14f)
+                            horizontalLineToRelative(6f)
+                            lineToRelative(-1f, 8f)
+                            lineToRelative(9f, -12f)
+                            horizontalLineToRelative(-6.5f)
+                            close()
+                        }
+                    }
+                    .build()
+            return _bolt!!
+        }
+
+    private var _bolt: ImageVector? = null
+
+    val volume_mute: ImageVector
+        get() {
+            if (_volume_mute != null) {
+                return _volume_mute!!
+            }
+            _volume_mute =
+                ImageVector.Builder(
+                    name = "volume_mute",
+                    defaultWidth = 24.dp,
+                    defaultHeight = 24.dp,
+                    viewportWidth = 24f,
+                    viewportHeight = 24f,
+                    autoMirror = true,
+                )
+                    .apply {
+                        path(fill = SolidColor(Color.Black)) {
+                            moveTo(7f, 9f)
+                            verticalLineToRelative(6f)
+                            horizontalLineToRelative(4f)
+                            lineToRelative(5f, 5f)
+                            verticalLineTo(4f)
+                            lineTo(11f, 9f)
+                            close()
+                        }
+                    }
+                    .build()
+            return _volume_mute!!
+        }
+
+    private var _volume_mute: ImageVector? = null
+
+    val volume_up: ImageVector
+        get() {
+            if (_volume_up != null) {
+                return _volume_up!!
+            }
+            _volume_up =
+                ImageVector.Builder(
+                    name = "volume_up",
+                    defaultWidth = 24.dp,
+                    defaultHeight = 24.dp,
+                    viewportWidth = 24f,
+                    viewportHeight = 24f,
+                    autoMirror = true,
+                )
+                    .apply {
+                        path(fill = SolidColor(Color.Black)) {
+                            moveTo(3f, 9f)
+                            verticalLineToRelative(6f)
+                            horizontalLineToRelative(4f)
+                            lineToRelative(5f, 5f)
+                            verticalLineTo(4f)
+                            lineTo(7f, 9f)
+                            close()
+                            moveTo(16.5f, 12f)
+                            curveToRelative(0f, -1.77f, -1.02f, -3.29f, -2.5f, -4.03f)
+                            verticalLineToRelative(8.05f)
+                            curveToRelative(1.48f, -0.73f, 2.5f, -2.25f, 2.5f, -4.02f)
+                            close()
+                            moveTo(14f, 3.23f)
+                            verticalLineToRelative(2.06f)
+                            curveToRelative(2.89f, 0.86f, 5f, 3.54f, 5f, 6.71f)
+                            reflectiveCurveToRelative(-2.11f, 5.85f, -5f, 6.71f)
+                            verticalLineToRelative(2.06f)
+                            curveToRelative(4.01f, -0.91f, 7f, -4.49f, 7f, -8.77f)
+                            reflectiveCurveToRelative(-2.99f, -7.86f, -7f, -8.77f)
+                            close()
+                        }
+                    }
+                    .build()
+            return _volume_up!!
+        }
+
+    private var _volume_up: ImageVector? = null
+
     val pause: ImageVector
         get() {
             if (_pause != null) {

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The glass bar behind the listening modes. A notification can't run the app's glass shader, so this only draws its light. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:endColor="@color/notification_glass_rim_end"
+                android:startColor="@color/notification_glass_rim_start" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="1dp"
+        android:left="1dp"
+        android:right="1dp"
+        android:top="1dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="270"
+                android:endColor="@color/notification_glass_end"
+                android:startColor="@color/notification_glass_start" />
+            <corners android:radius="19dp" />
+        </shape>
+    </item>
+</layer-list>

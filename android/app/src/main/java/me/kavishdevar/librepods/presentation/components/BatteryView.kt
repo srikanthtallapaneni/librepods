@@ -174,29 +174,7 @@ fun BatteryView(
                         .fillMaxWidth(),
                     contentAlignment = Alignment.Center
                 ) {
-                    // Not BoxWithConstraints: the Row above asks for intrinsic heights, which a
-                    // SubcomposeLayout can't answer, and that crashes the screen.
-                    var caseWidthPx by remember { mutableIntStateOf(0) }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onSizeChanged { caseWidthPx = it.width }
-                    ) {
-                        Image(
-                            bitmap = ImageBitmap.imageResource(caseRes),
-                            contentDescription = stringResource(R.string.case_alt),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (engraving.isNotBlank() && caseWidthPx > 0) {
-                            // Sized and placed from a real engraved case: just below the light,
-                            // with letters about 5% of the case width tall.
-                            CaseEngraving(
-                                engraving = engraving,
-                                fontSize = with(LocalDensity.current) { (caseWidthPx * 0.10f + 1f).toSp() },
-                                modifier = Modifier.align(BiasAlignment(0f, 0.28f))
-                            )
-                        }
-                    }
+                    CaseImage(caseRes, engraving, Modifier.fillMaxWidth())
                 }
 
                 Box(
@@ -212,6 +190,32 @@ fun BatteryView(
                     }
                 }
             }
+        }
+    }
+}
+
+/** The charging case, with the user's engraving drawn on it. */
+@Composable
+internal fun CaseImage(caseRes: Int, engraving: String, modifier: Modifier = Modifier) {
+    // Not BoxWithConstraints: the Row above asks for intrinsic heights, which a
+    // SubcomposeLayout can't answer, and that crashes the screen.
+    var caseWidthPx by remember { mutableIntStateOf(0) }
+    Box(
+        modifier = modifier.onSizeChanged { caseWidthPx = it.width }
+    ) {
+        Image(
+            bitmap = ImageBitmap.imageResource(caseRes),
+            contentDescription = stringResource(R.string.case_alt),
+            modifier = Modifier.fillMaxWidth()
+        )
+        if (engraving.isNotBlank() && caseWidthPx > 0) {
+            // Sized and placed from a real engraved case: just below the light,
+            // with letters about 5% of the case width tall.
+            CaseEngraving(
+                engraving = engraving,
+                fontSize = with(LocalDensity.current) { (caseWidthPx * 0.10f + 1f).toSp() },
+                modifier = Modifier.align(BiasAlignment(0f, 0.28f))
+            )
         }
     }
 }

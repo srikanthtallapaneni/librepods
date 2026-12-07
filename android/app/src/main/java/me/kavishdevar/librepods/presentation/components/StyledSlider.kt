@@ -42,10 +42,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -95,9 +95,11 @@ import com.kyant.backdrop.shadow.Shadow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.presentation.MaterialIcons
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
 import me.kavishdevar.librepods.presentation.theme.LibrePodsTheme
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
+import me.kavishdevar.librepods.presentation.theme.groupShape
 import me.kavishdevar.librepods.utils.inspectDragGestures
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -213,6 +215,18 @@ class MomentumAnimation(
     }
 }
 
+/** Callers pass SF Symbols for the Apple style. The Material style draws the volume ones as Material icons. */
+@Composable
+private fun SliderIcon(symbol: String) {
+    val icon = when (symbol) {
+        "\uDBC0\uDEA1", "\uDBC0\uDEA5" -> MaterialIcons.volume_mute
+        "\uDBC0\uDEA9" -> MaterialIcons.volume_up
+        else -> null
+    }
+    if (icon != null) Icon(icon, contentDescription = null)
+    else Text(symbol, fontFamily = FontFamily(Font(R.font.sf_pro)))
+}
+
 @SuppressLint("UnrememberedMutableState")
 @Composable
 fun StyledSlider(
@@ -235,31 +249,13 @@ fun StyledSlider(
 ) {
     when (LocalDesignSystem.current) {
         DesignSystem.Material -> {
-            val defaultShape = when {
-                count == 1 -> RoundedCornerShape(24.dp)
-
-                index == 0 -> RoundedCornerShape(
-                    topStart = 24.dp,
-                    topEnd = 24.dp,
-                    bottomStart = 8.dp,
-                    bottomEnd = 8.dp
-                )
-
-                index == count - 1 -> RoundedCornerShape(
-                    topStart = 8.dp,
-                    topEnd = 8.dp,
-                    bottomStart = 24.dp,
-                    bottomEnd = 24.dp
-                )
-
-                else -> RoundedCornerShape(8.dp)
-            }
+            val defaultShape = groupShape(index, count)
 
             Column {
                 label?.let {
                     Text(
                         text = it,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmallEmphasized,
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
@@ -318,11 +314,11 @@ fun StyledSlider(
                             ) {
 
                                 startIcon?.let {
-                                    Text(it, fontFamily = FontFamily(Font(R.font.sf_pro)))
+                                    SliderIcon(it)
                                     Spacer(Modifier.width(12.dp))
                                 }
 
-                                Slider(
+                                GlassSlider(
                                     modifier = Modifier.weight(1f),
                                     value = value,
                                     onValueChange = { newValue ->
@@ -340,12 +336,13 @@ fun StyledSlider(
                                         onValueChange(snapped)
                                     },
                                     valueRange = valueRange,
-                                    enabled = enabled
+                                    enabled = enabled,
+                                    containerColor = ListItemDefaults.segmentedColors().containerColor
                                 )
 
                                 endIcon?.let {
                                     Spacer(Modifier.width(12.dp))
-                                    Text(it, fontFamily = FontFamily(Font(R.font.sf_pro)))
+                                    SliderIcon(it)
                                 }
                             }
                         }

@@ -25,15 +25,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,13 +58,18 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.bluetooth.AACPManager.Companion.ControlCommandIdentifiers
+import me.kavishdevar.librepods.presentation.components.MaterialButtonStyle
 import me.kavishdevar.librepods.presentation.components.StyledButton
 import me.kavishdevar.librepods.presentation.components.StyledList
 import me.kavishdevar.librepods.presentation.components.StyledListItem
 import me.kavishdevar.librepods.presentation.components.StyledSlider
 import me.kavishdevar.librepods.presentation.components.StyledToggle
+import me.kavishdevar.librepods.presentation.components.screenBottomPadding
+import me.kavishdevar.librepods.presentation.components.screenTopPadding
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
+import me.kavishdevar.librepods.presentation.theme.Radius
+import me.kavishdevar.librepods.presentation.theme.Spacing
 import me.kavishdevar.librepods.presentation.viewmodel.AirPodsViewModel
 import me.kavishdevar.librepods.services.HeartRateMonitor
 import me.kavishdevar.librepods.services.WorkoutTracker
@@ -76,6 +79,7 @@ import kotlin.math.roundToInt
 fun WorkoutScreen(viewModel: AirPodsViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
     val backdrop = rememberLayerBackdrop()
     val tracker = viewModel.workoutTracker
     val state by viewModel.uiState.collectAsState()
@@ -107,9 +111,8 @@ fun WorkoutScreen(viewModel: AirPodsViewModel) {
         }
     }
 
-    val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
-    val topPadding = if (m3eEnabled) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 84.dp
-    val bottomPadding = if (m3eEnabled) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
+    val topPadding = screenTopPadding()
+    val bottomPadding = screenBottomPadding()
 
     Column(
         modifier = Modifier
@@ -123,38 +126,48 @@ fun WorkoutScreen(viewModel: AirPodsViewModel) {
 
         val finished = !workout.active && workout.endedAt > 0
         if (workout.active || finished) {
-            if (finished) {
+            Column(
+                modifier = if (m3eEnabled) {
+                    Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(Radius.card))
+                        .padding(horizontal = Spacing.s)
+                        .padding(bottom = Spacing.xl)
+                } else Modifier.fillMaxWidth()
+            ) {
+                if (finished) {
+                    Text(
+                        text = stringResource(R.string.workout_last),
+                        style = if (m3eEnabled) MaterialTheme.typography.labelSmallEmphasized else MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+                    )
+                }
+                val end = if (workout.active) now else workout.endedAt
                 Text(
-                    text = stringResource(R.string.workout_last),
-                    style = MaterialTheme.typography.titleMedium,
+                    text = DateUtils.formatElapsedTime((end - workout.startedAt).coerceAtLeast(0) / 1000),
+                    style = MaterialTheme.typography.displayMedium,
+                    fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp)
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
                 )
-            }
-            val end = if (workout.active) now else workout.endedAt
-            Text(
-                text = DateUtils.formatElapsedTime((end - workout.startedAt).coerceAtLeast(0) / 1000),
-                style = MaterialTheme.typography.displayMedium,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
-            )
-            Row(modifier = Modifier.fillMaxWidth()) {
-                if (workout.active) Stat(stringResource(R.string.workout_now), bpm?.toString())
-                Stat(stringResource(R.string.workout_average), workout.averageBpm?.toString())
-                Stat(stringResource(R.string.workout_max), workout.maxBpm?.toString())
-                Stat(
-                    stringResource(R.string.workout_calories),
-                    stringResource(R.string.workout_kcal, workout.calories.roundToInt())
-                )
-            }
-            if (finished && workout.saved != null) {
-                Text(
-                    text = stringResource(if (workout.saved == true) R.string.workout_saved else R.string.workout_not_saved),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                )
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    if (workout.active) Stat(stringResource(R.string.workout_now), bpm?.toString())
+                    Stat(stringResource(R.string.workout_average), workout.averageBpm?.toString())
+                    Stat(stringResource(R.string.workout_max), workout.maxBpm?.toString())
+                    Stat(
+                        stringResource(R.string.workout_calories),
+                        stringResource(R.string.workout_kcal, workout.calories.roundToInt())
+                    )
+                }
+                if (finished && workout.saved != null) {
+                    Text(
+                        text = stringResource(if (workout.saved == true) R.string.workout_saved else R.string.workout_not_saved),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                }
             }
             Spacer(modifier = Modifier.height(24.dp))
         } else {
@@ -183,6 +196,7 @@ fun WorkoutScreen(viewModel: AirPodsViewModel) {
             onClick = { if (workout.active) tracker.stop() else tracker.start(type) },
             backdrop = backdrop,
             enabled = workout.active || sensorOn,
+            materialButtonStyle = MaterialButtonStyle.Filled,
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
@@ -267,10 +281,11 @@ fun WorkoutScreen(viewModel: AirPodsViewModel) {
 
 @Composable
 private fun RowScope.Stat(label: String, value: String?) {
+    val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
     Column(modifier = Modifier.weight(1f)) {
         Text(
             text = value ?: "–",
-            style = MaterialTheme.typography.titleLarge,
+            style = if (m3eEnabled) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
@@ -278,6 +293,7 @@ private fun RowScope.Stat(label: String, value: String?) {
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
+            color = if (m3eEnabled) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )

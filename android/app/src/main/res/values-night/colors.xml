@@ -5,4 +5,9 @@
     <color name="widget_background">#1C1B1E</color>
     <color name="widget_text">@color/white</color>
     <color name="colorBackground">#0B0B0B</color>
+    <color name="notification_glass_rim_start">#FF85868E</color>
+    <color name="notification_glass_rim_end">#FF4A4B52</color>
+    <color name="notification_glass_start">#FF3C3D44</color>
+    <color name="notification_glass_end">#FF2A2B30</color>
+    <color name="notification_mode_icon">#FFC7C8CE</color>
 </resources>

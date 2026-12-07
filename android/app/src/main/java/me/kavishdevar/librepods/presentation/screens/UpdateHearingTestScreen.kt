@@ -18,6 +18,7 @@
 
 package me.kavishdevar.librepods.presentation.screens
 
+import androidx.compose.foundation.layout.imePadding
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,21 +26,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,9 +67,12 @@ import me.kavishdevar.librepods.bluetooth.ATTHandles
 import me.kavishdevar.librepods.data.HearingAidSettings
 import me.kavishdevar.librepods.data.parseHearingAidSettingsResponse
 import me.kavishdevar.librepods.data.sendHearingAidSettings
+import me.kavishdevar.librepods.presentation.components.screenBottomPadding
+import me.kavishdevar.librepods.presentation.components.screenTopPadding
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
 import me.kavishdevar.librepods.presentation.theme.LibrePodsTheme
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
+import me.kavishdevar.librepods.presentation.theme.Radius
 import me.kavishdevar.librepods.presentation.viewmodel.AirPodsUiState
 import me.kavishdevar.librepods.presentation.viewmodel.AirPodsViewModel
 import me.kavishdevar.librepods.presentation.viewmodel.demoState
@@ -80,9 +82,8 @@ private const val TAG = "UpdateHearingTestScreen"
 @Composable
 fun UpdateHearingTestRoute(viewModel: AirPodsViewModel) {
     val state by viewModel.uiState.collectAsState()
-    val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
-    val topPadding = if (m3eEnabled) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 84.dp
-    val bottomPadding = if (m3eEnabled) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
+    val topPadding = screenTopPadding()
+    val bottomPadding = screenBottomPadding()
 
     Box(
         modifier = Modifier
@@ -109,6 +110,7 @@ fun UpdateHearingTestScreen(
 
     Column(
         modifier = Modifier
+            .imePadding()
             .verticalScroll(verticalScrollState)
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -118,7 +120,9 @@ fun UpdateHearingTestScreen(
 
         Text(
             text = stringResource(R.string.hearing_test_value_instruction),
-            style = MaterialTheme.typography.labelMedium,
+            style = if (LocalDesignSystem.current == DesignSystem.Material) {
+                MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else MaterialTheme.typography.labelMedium,
             textAlign = TextAlign.Center,
         )
         val tone = rememberSaveable { mutableFloatStateOf(0.5f) }
@@ -250,48 +254,56 @@ fun UpdateHearingTestScreen(
                     textAlign = TextAlign.End,
                     style = MaterialTheme.typography.labelSmall
                 )
-                OutlinedTextField(
-                    value = leftEQ.value[index].toString(),
-                    onValueChange = { newValue ->
-                        val parsed = newValue.toFloatOrNull()
-                        if (parsed != null) {
-                            val newArray = leftEQ.value.copyOf()
-                            newArray[index] = parsed
-                            leftEQ.value = newArray
-                            Log.d(TAG, "Left EQ updated at index $index to $parsed")
-                        }
+                HearingTestField(
+                    value = leftEQ.value[index],
+                    onValueChange = { parsed ->
+                        val newArray = leftEQ.value.copyOf()
+                        newArray[index] = parsed
+                        leftEQ.value = newArray
+                        Log.d(TAG, "Left EQ updated at index $index to $parsed")
                     },
-//                        label = { Text("Value", fontSize = 14.sp, fontFamily = FontFamily(Font(R.font.sf_pro))) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    textStyle = TextStyle(
-                        fontFamily = FontFamily(Font(R.font.sf_pro)),
-                        fontSize = 14.sp
-                    ),
                     modifier = Modifier.weight(1f)
                 )
-                OutlinedTextField(
-                    value = rightEQ.value[index].toString(),
-                    onValueChange = { newValue ->
-                        val parsed = newValue.toFloatOrNull()
-                        if (parsed != null) {
-                            val newArray = rightEQ.value.copyOf()
-                            newArray[index] = parsed
-                            rightEQ.value = newArray
-                            Log.d(TAG, "Right EQ updated at index $index to $parsed")
-                        }
+                HearingTestField(
+                    value = rightEQ.value[index],
+                    onValueChange = { parsed ->
+                        val newArray = rightEQ.value.copyOf()
+                        newArray[index] = parsed
+                        rightEQ.value = newArray
+                        Log.d(TAG, "Right EQ updated at index $index to $parsed")
                     },
-//                        label = { Text("Value", fontSize = 14.sp, fontFamily = FontFamily(Font(R.font.sf_pro))) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    textStyle = TextStyle(
-                        fontFamily = FontFamily(Font(R.font.sf_pro)),
-                        fontSize = 14.sp
-                    ),
                     modifier = Modifier.weight(1f)
                 )
             }
         }
         Spacer(modifier = Modifier.height(bottomPadding))
     }
+}
+
+@Composable
+private fun HearingTestField(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier) {
+    val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
+    OutlinedTextField(
+        value = value.toString(),
+        onValueChange = { newValue -> newValue.toFloatOrNull()?.let(onValueChange) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        textStyle = if (m3eEnabled) {
+            MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center)
+        } else TextStyle(
+            fontFamily = FontFamily(Font(R.font.sf_pro)),
+            fontSize = 14.sp
+        ),
+        singleLine = m3eEnabled,
+        shape = if (m3eEnabled) RoundedCornerShape(Radius.group) else OutlinedTextFieldDefaults.shape,
+        colors = if (m3eEnabled) {
+            OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            )
+        } else OutlinedTextFieldDefaults.colors(),
+        modifier = modifier
+    )
 }
 
 @Preview(name = "Apple")

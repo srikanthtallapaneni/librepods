@@ -59,6 +59,7 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
+import me.kavishdevar.librepods.presentation.theme.batteryLevelColor
 
 @Composable
 fun BatteryIndicator(
@@ -69,9 +70,7 @@ fun BatteryIndicator(
 ) {
     val isDarkTheme = isSystemInDarkTheme()
     val batteryTextColor = if (isDarkTheme) Color.White else Color.Black
-    val batteryFillColor =
-        if (batteryPercentage > 25) if (isDarkTheme) Color(0xFF2ED158) else Color(0xFF35C759)
-        else if (isDarkTheme) Color(0xFFFC4244) else Color(0xFFfe373C)
+    val batteryFillColor = batteryLevelColor(batteryPercentage)
 
     val initialScale = if (previousCharging) 1f else 0f
     val scaleAnim = remember { Animatable(initialScale) }

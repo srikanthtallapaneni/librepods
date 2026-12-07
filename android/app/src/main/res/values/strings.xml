@@ -380,4 +380,19 @@
     <string name="notification_battery_right">R: %1$s%2$d%%</string>
     <string name="notification_battery_case">Case: %1$s%2$d%%</string>
     <string name="notification_reconnect">Reconnect</string>
+    <string name="battery_percentage">%1$d%%</string>
+    <string name="charging">Charging</string>
+    <string name="start_head_tracking">Start head tracking</string>
+    <string name="stop_head_tracking">Stop head tracking</string>
+    <string name="velocity">Velocity</string>
+    <string name="write_email">Write email</string>
+    <string name="delete_file">Delete %1$s</string>
+    <string name="delete_all">Delete all</string>
+    <string name="close">Close</string>
+    <string name="cancel">Cancel</string>
+    <string name="delete">Delete</string>
+    <string name="delete_log">Delete log?</string>
+    <string name="delete_log_message">You can\'t undo this.</string>
+    <string name="delete_all_logs">Delete all logs?</string>
+    <string name="delete_all_logs_message">This removes every saved log. You can\'t undo this.</string>
 </resources>

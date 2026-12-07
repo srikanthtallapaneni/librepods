@@ -116,7 +116,7 @@ fun OnboardingScreen(
                             Text(
                                 text = it,
                                 style = MaterialTheme.typography.displayMedium,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 textAlign = TextAlign.Center
                             )
                         }
@@ -135,20 +135,20 @@ fun OnboardingScreen(
                                         Text(
                                             text = "Welcome to",
                                             style = MaterialTheme.typography.displayLarge,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             textAlign = TextAlign.Center,
                                         )
                                         Text(
                                             text = stringResource(R.string.app_name),
                                             style = MaterialTheme.typography.displayLargeEmphasized,
-                                            color = MaterialTheme.colorScheme.tertiary,
+                                            color = MaterialTheme.colorScheme.primary,
                                             textAlign = TextAlign.Center,
                                         )
                                         Spacer(modifier = Modifier.height(8.dp))
                                         Text(
                                             text = stringResource(R.string.app_description),
                                             style = MaterialTheme.typography.bodyMediumEmphasized,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             textAlign = TextAlign.Center
                                         )
                                         Spacer(modifier = Modifier.height(64.dp))

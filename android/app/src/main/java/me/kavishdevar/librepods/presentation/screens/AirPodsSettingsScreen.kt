@@ -37,16 +37,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -100,15 +96,24 @@ import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.bluetooth.AACPManager
 import me.kavishdevar.librepods.data.Capability
 import me.kavishdevar.librepods.presentation.MaterialIcons
+import me.kavishdevar.librepods.presentation.components.BatteryHero
 import me.kavishdevar.librepods.presentation.components.BatteryView
+import me.kavishdevar.librepods.presentation.components.GlassModeBar
 import me.kavishdevar.librepods.presentation.components.MaterialButtonStyle
 import me.kavishdevar.librepods.presentation.components.NoiseControlSettings
 import me.kavishdevar.librepods.presentation.components.StyledButton
+import me.kavishdevar.librepods.presentation.components.StyledList
 import me.kavishdevar.librepods.presentation.components.StyledListItem
 import me.kavishdevar.librepods.presentation.components.StyledToggle
+import me.kavishdevar.librepods.presentation.components.glassModeBarHeight
+import me.kavishdevar.librepods.presentation.components.homeGlow
+import me.kavishdevar.librepods.presentation.components.screenBottomPadding
+import me.kavishdevar.librepods.presentation.components.screenTopPadding
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
 import me.kavishdevar.librepods.presentation.theme.LibrePodsTheme
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
+import me.kavishdevar.librepods.presentation.theme.glassSource
+import me.kavishdevar.librepods.presentation.theme.rememberGlassBackdrop
 import me.kavishdevar.librepods.presentation.viewmodel.AirPodsUiState
 import me.kavishdevar.librepods.presentation.viewmodel.AirPodsViewModel
 import me.kavishdevar.librepods.presentation.viewmodel.demoState
@@ -126,9 +131,8 @@ fun AirPodsSettingsRoute(
 ) {
     val state by viewModel.uiState.collectAsState()
 
-    val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
-    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + if (m3eEnabled) 0.dp else 84.dp
-    val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
+    val topPadding = screenTopPadding()
+    val bottomPadding = screenBottomPadding()
 
     Box (
         modifier = Modifier
@@ -185,127 +189,173 @@ fun AirPodsSettingsScreen(
 
     if (state.isLocallyConnected) {
         val capabilities = state.capabilities
+        val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
+        val listeningMode = state.controlStates[AACPManager.Companion.ControlCommandIdentifiers.LISTENING_MODE]
+            ?.getOrNull(0)?.toInt() ?: 3
+        val setListeningMode: (Int) -> Unit = {
+            setControlCommandInt(AACPManager.Companion.ControlCommandIdentifiers.LISTENING_MODE, it)
+        }
+        val showModeBar = m3eEnabled && capabilities.contains(Capability.LISTENING_MODE)
+        val listBackdrop = rememberGlassBackdrop()
 
-        LazyColumn(
-            modifier = Modifier
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(horizontal = 16.dp)
-        ) {
-            item(key = "top_padding") { Spacer(modifier = Modifier.height(topPadding)) }
-            item(key = "play_update_banner") {
-                if (state.timeUntilFOSSPremiumExpiry > 0L) {
-                    val context = LocalContext.current
-                    Box(
-                        modifier = Modifier
-                            .background(Color(0xFF32829B), RoundedCornerShape(28.dp))
-                            .clip(RoundedCornerShape(28.dp))
-                            .clickable {
-                                val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
-                                    data = "mailto:".toUri()
-                                    putExtra(Intent.EXTRA_EMAIL, arrayOf("billing@kavish.xyz"))
-                                    putExtra(Intent.EXTRA_SUBJECT, "LibrePods Play billing error")
-                                    putExtra(
-                                        Intent.EXTRA_TEXT,
-                                        "Please enter your GitHub username to restore your premium access:\n\nGitHub username: "
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (showModeBar) Modifier.glassSource(listBackdrop) else Modifier)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .then(if (m3eEnabled) Modifier.homeGlow() else Modifier)
+                    .padding(horizontal = 16.dp)
+            ) {
+                item(key = "top_padding") { Spacer(modifier = Modifier.height(topPadding)) }
+                item(key = "play_update_banner") {
+                    if (state.timeUntilFOSSPremiumExpiry > 0L) {
+                        val context = LocalContext.current
+                        Box(
+                            modifier = Modifier
+                                .background(if (m3eEnabled) MaterialTheme.colorScheme.primaryContainer else Color(0xFF32829B), RoundedCornerShape(28.dp))
+                                .clip(RoundedCornerShape(28.dp))
+                                .clickable {
+                                    val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
+                                        data = "mailto:".toUri()
+                                        putExtra(Intent.EXTRA_EMAIL, arrayOf("billing@kavish.xyz"))
+                                        putExtra(Intent.EXTRA_SUBJECT, "LibrePods Play billing error")
+                                        putExtra(
+                                            Intent.EXTRA_TEXT,
+                                            "Please enter your GitHub username to restore your premium access:\n\nGitHub username: "
+                                        )
+                                    }
+                                    context.startActivity(emailIntent)
+                                }) {
+                            Text(
+                                text = stringResource(
+                                    R.string.play_foss_premium_banner,
+                                    maxOf(
+                                        1,
+                                        TimeUnit.MILLISECONDS.toDays(state.timeUntilFOSSPremiumExpiry)
+                                            .toInt()
                                     )
-                                }
-                                context.startActivity(emailIntent)
-                            }) {
-                        Text(
-                            text = stringResource(
-                                R.string.play_foss_premium_banner,
-                                maxOf(
-                                    1,
-                                    TimeUnit.MILLISECONDS.toDays(state.timeUntilFOSSPremiumExpiry)
-                                        .toInt()
+                                ), modifier = Modifier.padding(16.dp), style = if (m3eEnabled) {
+                                    MaterialTheme.typography.bodyMediumEmphasized.copy(color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                } else TextStyle(
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    fontFamily = FontFamily(Font(R.font.sf_pro))
                                 )
-                            ), modifier = Modifier.padding(16.dp), style = TextStyle(
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                fontFamily = FontFamily(Font(R.font.sf_pro))
                             )
+                        }
+                    }
+                }
+
+                item(key = "battery") {
+                    val budsRes = state.instance?.model?.budsRes ?: R.drawable.airpods_pro_2_buds
+                    val caseRes = state.instance?.model?.caseRes ?: R.drawable.airpods_pro_2_case
+                    if (m3eEnabled) {
+                        BatteryHero(state.battery, budsRes, caseRes, engraving = state.engraving)
+                    } else {
+                        BatteryView(state.battery, budsRes, caseRes, state.engraving)
+                    }
+                }
+                item(key = "spacer_battery") {
+                    Spacer(modifier = Modifier.height(if (m3eEnabled) 16.dp else 32.dp))
+                }
+
+                if (!m3eEnabled && capabilities.contains(Capability.LISTENING_MODE)) {
+                    item(key = "listening_mode") {
+                        NoiseControlSettings(
+                            noiseControlModeValue = listeningMode,
+                            onNoiseControlModeChanged = setListeningMode,
+                        )
+                    }
+                    item(key = "spacer_noise") {
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+                }
+
+                if (m3eEnabled) {
+                    item(key = "controls") {
+                        val conversationId = AACPManager.Companion.ControlCommandIdentifiers.CONVERSATION_DETECT_CONFIG
+                        val hasConversationAwareness = capabilities.contains(Capability.CONVERSATION_AWARENESS)
+                        StyledList {
+                            if (hasConversationAwareness) {
+                                StyledToggle(
+                                    label = stringResource(R.string.conversation_awareness),
+                                    checked = state.controlStates[conversationId]?.getOrNull(0) == 0x01.toByte(),
+                                    onCheckedChange = { setControlCommandBoolean(conversationId, it) }
+                                )
+                            }
+                            StyledListItem(
+                                name = stringResource(R.string.airpods_settings),
+                                description = stringResource(R.string.airpods_settings_description),
+                                onClick = navigateToAirPodsSettings
+                            )
+                        }
+                    }
+                } else {
+                    if (capabilities.contains(Capability.CONVERSATION_AWARENESS)) {
+                        item(key = "conversation_awareness") {
+                            val id = AACPManager.Companion.ControlCommandIdentifiers.CONVERSATION_DETECT_CONFIG
+                            StyledToggle(
+                                label = stringResource(R.string.conversation_awareness),
+                                checked = state.controlStates[id]?.getOrNull(0) == 0x01.toByte(),
+                                onCheckedChange = { setControlCommandBoolean(id, it) }
+                            )
+                        }
+                        item(key = "spacer_conversation_awareness") {
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
+                    }
+
+                    item(key = "settings") {
+                        StyledListItem(
+                            name = stringResource(R.string.airpods_settings),
+                            description = stringResource(R.string.airpods_settings_description),
+                            onClick = navigateToAirPodsSettings
                         )
                     }
                 }
-            }
 
-            item(key = "battery") {
-                BatteryView(
-                    batteryList = state.battery,
-                    budsRes = state.instance?.model?.budsRes ?: R.drawable.airpods_pro_2_buds,
-                    caseRes = state.instance?.model?.caseRes ?: R.drawable.airpods_pro_2_case,
-                    engraving = state.engraving
-                )
-            }
-            item(key = "spacer_battery") {
-                Spacer(modifier = Modifier.height(32.dp))
-            }
-
-            if (capabilities.contains(Capability.LISTENING_MODE)) {
-                item(key = "listening_mode") {
-                    NoiseControlSettings(
-                        noiseControlModeValue = state.controlStates[AACPManager.Companion.ControlCommandIdentifiers.LISTENING_MODE]?.getOrNull(
-                            0
-                        )?.toInt() ?: 3,
-                        onNoiseControlModeChanged = {
-                            setControlCommandInt(
-                                AACPManager.Companion.ControlCommandIdentifiers.LISTENING_MODE, it
-                            )
-                        },
-                    )
+                item(key = "spacer_disconnect") { Spacer(modifier = Modifier.height(if (m3eEnabled) 12.dp else 28.dp)) }
+                item(key = "disconnect_button") {
+                    StyledButton(
+                        onClick = disconnect,
+                        backdrop = rememberLayerBackdrop(),
+                        isInteractive = false,
+                        materialButtonStyle = MaterialButtonStyle.Normal,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.disconnect),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (m3eEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
+                            textAlign = if (m3eEnabled) TextAlign.Center else TextAlign.Start,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
-                item(key = "spacer_noise") {
-                    Spacer(modifier = Modifier.height(16.dp))
+
+    //                item(key = "spacer_debug") { Spacer(modifier = Modifier.height(16.dp)) }
+    //                item(key = "debug") { StyledListItem("debug", "Debug", navController) }
+
+                item(key = "bottom_padding") {
+                    Spacer(Modifier.height(bottomPadding + if (showModeBar) glassModeBarHeight() + 16.dp else 0.dp))
                 }
             }
-
-            if (capabilities.contains(Capability.CONVERSATION_AWARENESS)) {
-                item(key = "conversation_awareness") {
-                    val id = AACPManager.Companion.ControlCommandIdentifiers.CONVERSATION_DETECT_CONFIG
-                    StyledToggle(
-                        label = stringResource(R.string.conversation_awareness),
-                        checked = state.controlStates[id]?.getOrNull(0) == 0x01.toByte(),
-                        onCheckedChange = { setControlCommandBoolean(id, it) }
-                    )
-                }
-                item(key = "spacer_conversation_awareness") {
-                    Spacer(modifier = Modifier.height(16.dp))
-                }
-            }
-
-            item(key = "settings") {
-                StyledListItem(
-                    name = stringResource(R.string.airpods_settings),
-                    description = stringResource(R.string.airpods_settings_description),
-                    onClick = navigateToAirPodsSettings
-                )
-            }
-
-            item(key = "spacer_disconnect") { Spacer(modifier = Modifier.height(28.dp)) }
-            item(key = "disconnect_button") {
-                StyledButton(
-                    onClick = disconnect,
-                    backdrop = rememberLayerBackdrop(),
-                    isInteractive = false,
+            if (showModeBar) {
+                GlassModeBar(
+                    backdrop = listBackdrop,
+                    modeValue = listeningMode,
+                    onModeChanged = setListeningMode,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 56.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.disconnect),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        textAlign = TextAlign.Start,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = bottomPadding)
+                        .widthIn(max = 480.dp)
+                )
             }
-
-//                item(key = "spacer_debug") { Spacer(modifier = Modifier.height(16.dp)) }
-//                item(key = "debug") { StyledListItem("debug", "Debug", navController) }
-
-            item(key = "bottom_padding") { Spacer(modifier = Modifier.height(bottomPadding)) }
         }
     } else {
         val backdrop = rememberLayerBackdrop()

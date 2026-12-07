@@ -69,6 +69,7 @@ import kotlinx.coroutines.launch
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
+import me.kavishdevar.librepods.presentation.theme.groupShape
 import me.kavishdevar.librepods.presentation.theme.sectionHeader
 
 @Composable
@@ -95,7 +96,7 @@ fun StyledListItem(
             ) {
                 Text(
                     text = it,
-                    color = if (m3eEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.sectionHeader,
+                    color = if (m3eEnabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.sectionHeader,
                     style = MaterialTheme.typography.labelSmallEmphasized
                 )
             }
@@ -324,25 +325,7 @@ private fun StyledListItemContent(
         }
 
         DesignSystem.Material -> {
-            val defaultShape = when {
-                count == 1 -> RoundedCornerShape(24.dp)
-
-                index == 0 -> RoundedCornerShape(
-                    topStart = 24.dp,
-                    topEnd = 24.dp,
-                    bottomStart = 8.dp,
-                    bottomEnd = 8.dp
-                )
-
-                index == count - 1 -> RoundedCornerShape(
-                    topStart = 8.dp,
-                    topEnd = 8.dp,
-                    bottomStart = 24.dp,
-                    bottomEnd = 24.dp
-                )
-
-                else -> RoundedCornerShape(8.dp)
-            }
+            val defaultShape = groupShape(index, count)
             Column {
                 SegmentedListItem(
                     modifier = modifier.heightIn(min = 64.dp),

@@ -2232,12 +2232,12 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                         setInt(
                             viewId,
                             "setBackgroundResource",
-                            if (isSelected) R.drawable.notification_mode_selected_bg else R.drawable.notification_mode_unselected_bg
+                            if (isSelected) R.drawable.notification_mode_selected_bg else 0
                         )
-                        setInt(
+                        setColor(
                             viewId,
                             "setColorFilter",
-                            if (isSelected) Color.WHITE else 0xFF8E8E93.toInt()
+                            if (isSelected) R.color.white else R.color.notification_mode_icon
                         )
                         val modeIntent = Intent("me.kavishdevar.librepods.SET_ANC_MODE").apply {
                             setPackage(packageName)
@@ -2254,9 +2254,26 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                 } else {
                     setViewVisibility(R.id.notification_modes_container, View.GONE)
                 }
+
+                if (disconnectedBecauseReversed) {
+                    setViewVisibility(R.id.notification_reconnect_button, View.VISIBLE)
+                    setColor(R.id.notification_reconnect_button, "setColorFilter", R.color.notification_mode_icon)
+                    setOnClickPendingIntent(
+                        R.id.notification_reconnect_button,
+                        PendingIntent.getService(
+                            this@AirPodsService, 0, Intent(this@AirPodsService, AirPodsService::class.java).apply {
+                                action = "me.kavishdevar.librepods.RECONNECT_AFTER_REVERSE"
+                            }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                        )
+                    )
+                } else {
+                    setViewVisibility(R.id.notification_reconnect_button, View.GONE)
+                }
             }
 
-            val updatedNotificationBuilder =
+            // Android 12 and later let every notification expand. Without a big view this one would
+            // expand into plain text and lose its buttons, so it shows the same row either way.
+            val updatedNotification =
                 NotificationCompat.Builder(this, "airpods_connection_status")
                     .setSmallIcon(R.drawable.airpods)
                     .setContentTitle(titleText)
@@ -2268,18 +2285,7 @@ class AirPodsService : Service(), SharedPreferences.OnSharedPreferenceChangeList
                     .setCategory(Notification.CATEGORY_STATUS)
                     .setPriority(NotificationCompat.PRIORITY_LOW)
                     .setOngoing(true)
-
-            if (disconnectedBecauseReversed) {
-                updatedNotificationBuilder.addAction(
-                    R.drawable.ic_bluetooth, getString(R.string.notification_reconnect), PendingIntent.getService(
-                        this, 0, Intent(this, AirPodsService::class.java).apply {
-                            action = "me.kavishdevar.librepods.RECONNECT_AFTER_REVERSE"
-                        }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-                )
-            }
-
-            val updatedNotification = updatedNotificationBuilder.build()
+                    .build()
 
             notificationManager.notify(2, updatedNotification)
             notificationManager.cancel(1)

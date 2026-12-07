@@ -39,7 +39,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,6 +64,7 @@ import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
 import me.kavishdevar.librepods.presentation.theme.LibrePodsTheme
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
+import me.kavishdevar.librepods.presentation.theme.groupShape
 import me.kavishdevar.librepods.presentation.theme.sectionHeader
 import kotlin.io.encoding.ExperimentalEncodingApi
 
@@ -89,7 +89,7 @@ fun StyledToggle(
             ) {
                 Text(
                     text = it,
-                    color = if (m3eEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.sectionHeader,
+                    color = if (m3eEnabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.sectionHeader,
                     style = MaterialTheme.typography.labelSmallEmphasized
                 )
             }
@@ -182,25 +182,7 @@ private fun StyledToggleContent(
     val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
 
     if (m3eEnabled) {
-        val defaultShape = when {
-            count == 1 -> RoundedCornerShape(24.dp)
-
-            index == 0 -> RoundedCornerShape(
-                topStart = 24.dp,
-                topEnd = 24.dp,
-                bottomStart = 8.dp,
-                bottomEnd = 8.dp
-            )
-
-            index == count - 1 -> RoundedCornerShape(
-                topStart = 8.dp,
-                topEnd = 8.dp,
-                bottomStart = 24.dp,
-                bottomEnd = 24.dp
-            )
-
-            else -> RoundedCornerShape(8.dp)
-        }
+        val defaultShape = groupShape(index, count)
         Column {
             SegmentedListItem(
                 shapes = ListItemDefaults.shapes().copy(
@@ -211,7 +193,7 @@ private fun StyledToggleContent(
                 ),
                 onClick = { onCheckedChange(!currentChecked) },
                 trailingContent = {
-                    Switch(
+                    GlassSwitch(
                         checked = currentChecked,
                         onCheckedChange = onCheckedChange,
                         modifier = Modifier.padding(end = if (header) 8.dp else 0.dp),

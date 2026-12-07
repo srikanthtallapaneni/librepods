@@ -27,40 +27,44 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -79,7 +83,12 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
+import me.kavishdevar.librepods.presentation.theme.LocalChromeBackdrop
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
+import me.kavishdevar.librepods.presentation.theme.LocalGlassLight
+import me.kavishdevar.librepods.presentation.theme.glassSource
+import me.kavishdevar.librepods.presentation.theme.rememberGlassBackdrop
+import me.kavishdevar.librepods.presentation.theme.rememberGlassLight
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,65 +107,96 @@ fun StyledScaffold(
 
     when (LocalDesignSystem.current) {
         DesignSystem.Material -> {
-            Scaffold(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                snackbarHost = { SnackbarHost(snackbarHostState) },
-                topBar = {
-                    AnimatedVisibility(
-                        visible = visible,
-                        enter = fadeIn() + slideInVertically(initialOffsetY = { -it }),
-                        exit = fadeOut() + slideOutVertically(targetOffsetY = { -it })
-                    ) {
-                        TopAppBar(
-                            navigationIcon = {
-                                if (showBackButton) {
-                                    Row {
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        FilledTonalIconButton(
-                                            onClick = onNavigateBack,
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .size(IconButtonDefaults.mediumContainerSize(IconButtonDefaults.IconButtonWidthOption.Narrow)),
-                                            shape = IconButtonDefaults.mediumRoundShape
-                                        ) {
-                                            Icon(
-                                                Icons.AutoMirrored.Default.ArrowBack,
-                                                contentDescription = "",
-                                                modifier = Modifier.size(IconButtonDefaults.mediumIconSize),
-                                            )
-                                        }
+            val backdrop = rememberGlassBackdrop()
+            val overlayHost = remember { GlassOverlayHost() }
+            CompositionLocalProvider(
+                LocalGlassOverlayHost provides overlayHost,
+                LocalChromeBackdrop provides backdrop,
+                LocalGlassLight provides rememberGlassLight()
+            ) {
+                Scaffold(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    snackbarHost = { SnackbarHost(snackbarHostState) }
+                ) { paddingValues ->
+                    val topPadding = paddingValues.calculateTopPadding()
+                    val sidePadding = Modifier.padding(
+                        start = paddingValues.calculateStartPadding(LocalLayoutDirection.current),
+                        end = paddingValues.calculateEndPadding(LocalLayoutDirection.current)
+                    )
+                    Box(Modifier.fillMaxSize()) {
+                        // Screens scroll under the bar, and leave room for it with screenTopPadding().
+                        Box(
+                            modifier = modifier
+                                .fillMaxSize()
+                                .glassSource(backdrop)
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .then(sidePadding)
+                                .hiddenBehind(overlayHost)
+                        ) {
+                            content()
+                        }
+                        AnimatedVisibility(
+                            visible = visible,
+                            enter = fadeIn() + slideInVertically(initialOffsetY = { -it }),
+                            exit = fadeOut() + slideOutVertically(targetOffsetY = { -it })
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    // Read before the screen, which starts at the same height.
+                                    .semantics {
+                                        isTraversalGroup = true
+                                        traversalIndex = -1f
+                                    }
+                                    // Taps on the bar must not reach the rows scrolled under it.
+                                    .pointerInput(Unit) { detectTapGestures {} }
+                                    .hiddenBehind(overlayHost)
+                            ) {
+                                GlassTopEdge(
+                                    backdrop = backdrop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(topPadding + GlassTopBarHeight)
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = topPadding)
+                                        .then(sidePadding)
+                                        .height(GlassTopBarHeight)
+                                        .padding(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (showBackButton) {
+                                        GlassIconButton(
+                                            icon = Icons.AutoMirrored.Default.ArrowBack,
+                                            contentDescription = stringResource(R.string.back),
+                                            onClick = onNavigateBack
+                                        )
+                                    }
+                                    Crossfade(
+                                        targetState = title,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(start = if (showBackButton) 0.dp else 8.dp)
+                                    ) {
+                                        Text(
+                                            text = it,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.semantics { heading() },
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                    }
+                                    actionButtons.forEach { actionButton ->
+                                        actionButton(rememberLayerBackdrop())
                                     }
                                 }
-                            },
-                            title = {
-                                Crossfade(targetState = title) {
-                                    Text(
-                                        text = it,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(start = if (showBackButton) 8.dp else 12.dp, end = 12.dp),
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
-                                }
-                            },
-                            actions = {
-                                actionButtons.forEach { actionButton ->
-                                    actionButton(rememberLayerBackdrop())
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                            },
-                            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-                        )
+                            }
+                        }
+                        GlassOverlays(overlayHost)
                     }
-                },
-            ) { paddingValues ->
-                Box(
-                    modifier = modifier
-                        .then(if (visible) Modifier.padding(paddingValues) else Modifier)
-                        .fillMaxSize()
-                        .hazeSource(hazeState)
-                ) {
-                    content()
                 }
             }
         }

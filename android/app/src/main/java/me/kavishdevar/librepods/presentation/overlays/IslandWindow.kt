@@ -282,6 +282,7 @@ class IslandWindow(private val context: Context) {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
 
+        islandView.foreground = if (usesMaterialStyle(context)) GlassRimDrawable.forIsland(context) else null
         islandView.visibility = View.VISIBLE
         containerView.visibility = View.VISIBLE
 

@@ -137,7 +137,7 @@ fun ReleaseNotesScreen(
             Text(
                 text = annotatedString,
                 style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.tertiary,
+                color = MaterialTheme.colorScheme.primary,
                 textDecoration = TextDecoration.Underline
             )
 
@@ -166,7 +166,7 @@ fun ReleaseNotesScreen(
                         if (index != updates.size) {
                             val updateItem = updates[index]
 
-                            val deviceBorderColor = MaterialTheme.colorScheme.tertiary
+                            val deviceBorderColor = MaterialTheme.colorScheme.primary
 
                             Box(
                                 modifier = Modifier
@@ -219,7 +219,7 @@ fun ReleaseNotesScreen(
                                     .padding(12.dp)
                                     .aspectRatio(1f)
                                     .background(
-                                        MaterialTheme.colorScheme.tertiary.copy(alpha = 0.9f),
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
                                         MaterialShapes.Arch.toShape()
                                     )
                                     .align(Alignment.BottomCenter)
@@ -234,13 +234,13 @@ fun ReleaseNotesScreen(
                                     Text(
                                         text = stringResource(updateItem.titleRes),
                                         style = MaterialTheme.typography.displayMediumEmphasized,
-                                        color = MaterialTheme.colorScheme.onTertiary,
+                                        color = MaterialTheme.colorScheme.onPrimary,
                                         textAlign = TextAlign.Center
                                     )
                                     Text(
                                         text = stringResource(updateItem.descriptionRes),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onTertiary,
+                                        color = MaterialTheme.colorScheme.onPrimary,
                                         textAlign = TextAlign.Center
                                     )
                                 }
@@ -288,7 +288,7 @@ fun ReleaseNotesScreen(
                             val path = remember { Path() }
                             val matrix = remember { Matrix() }
 
-                            val tertiary = MaterialTheme.colorScheme.tertiary
+                            val shapeColor = MaterialTheme.colorScheme.primary
 
                             Box(
                                 modifier = Modifier
@@ -344,7 +344,7 @@ fun ReleaseNotesScreen(
                                             rotate(rotation) {
                                                 drawPath(
                                                     path = shapePath,
-                                                    color = tertiary
+                                                    color = shapeColor
                                                 )
                                             }
                                         },
@@ -354,7 +354,7 @@ fun ReleaseNotesScreen(
                                         imageVector = Icons.AutoMirrored.Default.ArrowForward,
                                         contentDescription = null,
                                         modifier = Modifier.size(100.dp),
-                                        tint = MaterialTheme.colorScheme.onTertiary
+                                        tint = MaterialTheme.colorScheme.onPrimary
                                     )
                                 }
                             }

@@ -31,14 +31,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -82,6 +78,8 @@ import me.kavishdevar.librepods.BuildConfig
 import me.kavishdevar.librepods.R
 import me.kavishdevar.librepods.presentation.components.AppInfoCard
 import me.kavishdevar.librepods.presentation.components.DeviceInfoCard
+import me.kavishdevar.librepods.presentation.components.GlassSheet
+import me.kavishdevar.librepods.presentation.components.MaterialButtonStyle
 import me.kavishdevar.librepods.presentation.components.StyledBottomSheet
 import me.kavishdevar.librepods.presentation.components.StyledButton
 import me.kavishdevar.librepods.presentation.components.StyledIconButton
@@ -89,9 +87,12 @@ import me.kavishdevar.librepods.presentation.components.StyledInputField
 import me.kavishdevar.librepods.presentation.components.StyledList
 import me.kavishdevar.librepods.presentation.components.StyledListItem
 import me.kavishdevar.librepods.presentation.components.StyledToggle
+import me.kavishdevar.librepods.presentation.components.screenBottomPadding
+import me.kavishdevar.librepods.presentation.components.screenTopPadding
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
 import me.kavishdevar.librepods.presentation.theme.MaterialTypography
+import me.kavishdevar.librepods.presentation.theme.Spacing
 import me.kavishdevar.librepods.presentation.viewmodel.AppSettingsViewModel
 import me.kavishdevar.librepods.utils.XposedState
 import java.util.concurrent.TimeUnit
@@ -118,8 +119,8 @@ fun AppSettingsScreen(
     val descriptionFocusRequester = remember { FocusRequester() }
 
     val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
-    val topPadding = if (m3eEnabled) 16.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 84.dp
-    val bottomPadding = if (m3eEnabled) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
+    val topPadding = screenTopPadding()
+    val bottomPadding = screenBottomPadding()
 
     Column(
         modifier = Modifier
@@ -136,7 +137,7 @@ fun AppSettingsScreen(
         if (state.timeUntilFOSSPremiumExpiry > 0L) {
             Box(
                 modifier = Modifier
-                    .background(Color(0xFF32829B), RoundedCornerShape(28.dp))
+                    .background(if (m3eEnabled) MaterialTheme.colorScheme.primaryContainer else Color(0xFF32829B), RoundedCornerShape(28.dp))
                     .clip(RoundedCornerShape(28.dp))
                     .clickable {
                         val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
@@ -157,7 +158,9 @@ fun AppSettingsScreen(
                     ),
                     modifier = Modifier
                         .padding(16.dp),
-                    style = TextStyle(
+                    style = if (m3eEnabled) {
+                        MaterialTheme.typography.bodyMediumEmphasized.copy(color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    } else TextStyle(
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
@@ -300,7 +303,7 @@ fun AppSettingsScreen(
                 Text(
                     text = stringResource(R.string.customizations_unavailable),
                     style = MaterialTypography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = if (m3eEnabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                 )
             }
@@ -459,6 +462,79 @@ fun AppSettingsScreen(
         }
     }
 
+    val sendEmail = {
+        contactBottomSheet.value = false
+        val intent = Intent(Intent.ACTION_SENDTO).apply {
+            data = "mailto:".toUri()
+            putExtra(Intent.EXTRA_EMAIL, arrayOf("contact@kavish.xyz"))
+            putExtra(Intent.EXTRA_SUBJECT, "LibrePods: ${subjectState.text}")
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "${descriptionState.text}" +
+                    "\n\n----------" +
+                    "\nPhone details:" +
+                    "\nMANUFACTURER: ${Build.MANUFACTURER}" +
+                    "\nMODEL: ${Build.MODEL} (${Build.PRODUCT})" +
+                    "\nDISPLAY_VERSION: ${Build.DISPLAY}" +
+                    "\nID: ${Build.ID} (SDK ${Build.VERSION.SDK_INT_FULL})" +
+                    "\nXposed enabled/active: ${XposedState.isAvailable}/${XposedState.bluetoothScopeEnabled}" +
+                    "\n\nApp details:" +
+                    "\nVERSION: ${BuildConfig.VERSION_NAME}" +
+                    "\nVERSION_CODE: ${BuildConfig.VERSION_CODE}" +
+                    "\nFLAVOR: ${BuildConfig.FLAVOR}" +
+                    "\nBUILD_TYPE: ${BuildConfig.BUILD_TYPE}"
+            )
+        }
+        context.startActivity(intent)
+        subjectState.clearText()
+        descriptionState.clearText()
+    }
+
+    if (m3eEnabled) {
+        GlassSheet(
+            visible = contactBottomSheet.value,
+            title = stringResource(R.string.contact),
+            onDismiss = { contactBottomSheet.value = false }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.m)
+            ) {
+                Text(
+                    text = stringResource(R.string.contact),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(horizontal = Spacing.s)
+                )
+                StyledInputField(
+                    inputState = subjectState,
+                    focusRequester = subjectFocusRequester,
+                    placeholder = stringResource(R.string.subject)
+                )
+                StyledInputField(
+                    inputState = descriptionState,
+                    focusRequester = descriptionFocusRequester,
+                    placeholder = stringResource(R.string.describe_your_issue),
+                    singleLine = false
+                )
+                StyledButton(
+                    onClick = sendEmail,
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = subjectState.text.isNotEmpty() && descriptionState.text.isNotEmpty(),
+                    materialButtonStyle = MaterialButtonStyle.Filled
+                ) {
+                    Text(
+                        text = stringResource(R.string.write_email),
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+        }
+        return
+    }
+
     StyledBottomSheet(
         visible = contactBottomSheet.value,
         onDismiss = { contactBottomSheet.value = false },
@@ -500,33 +576,7 @@ fun AppSettingsScreen(
                    surfaceColor = if (isSystemInDarkTheme()) Color(0xFF0091FF) else Color(0xFF0088FF),
                    iconTint = if (subjectState.text.isNotEmpty() && descriptionState.text.isNotEmpty()) Color.White else Color.Gray,
                    enabled = subjectState.text.isNotEmpty() && descriptionState.text.isNotEmpty(),
-                   onClick = {
-                       contactBottomSheet.value = false
-                       val intent = Intent(Intent.ACTION_SENDTO).apply {
-                           data = "mailto:".toUri()
-                           putExtra(Intent.EXTRA_EMAIL, arrayOf("contact@kavish.xyz"))
-                           putExtra(Intent.EXTRA_SUBJECT, "LibrePods: ${subjectState.text}")
-                           putExtra(
-                               Intent.EXTRA_TEXT,
-                               "${descriptionState.text}" +
-                                   "\n\n----------" +
-                                   "\nPhone details:" +
-                                   "\nMANUFACTURER: ${Build.MANUFACTURER}" +
-                                   "\nMODEL: ${Build.MODEL} (${Build.PRODUCT})" +
-                                   "\nDISPLAY_VERSION: ${Build.DISPLAY}" +
-                                   "\nID: ${Build.ID} (SDK ${Build.VERSION.SDK_INT_FULL})" +
-                                   "\nXposed enabled/active: ${XposedState.isAvailable}/${XposedState.bluetoothScopeEnabled}" +
-                                   "\n\nApp details:" +
-                                   "\nVERSION: ${BuildConfig.VERSION_NAME}" +
-                                   "\nVERSION_CODE: ${BuildConfig.VERSION_CODE}" +
-                                   "\nFLAVOR: ${BuildConfig.FLAVOR}" +
-                                   "\nBUILD_TYPE: ${BuildConfig.BUILD_TYPE}"
-                           )
-                       }
-                       context.startActivity(intent)
-                       subjectState.clearText()
-                       descriptionState.clearText()
-                   }
+                   onClick = sendEmail
                )
            }
 

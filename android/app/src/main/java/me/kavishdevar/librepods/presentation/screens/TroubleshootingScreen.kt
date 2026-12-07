@@ -19,6 +19,7 @@
 package me.kavishdevar.librepods.presentation.screens
 
 import android.content.Intent
+import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,15 +38,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -58,9 +57,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -68,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +100,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.presentation.components.GlassDialog
+import me.kavishdevar.librepods.presentation.components.GlassSheet
+import me.kavishdevar.librepods.presentation.components.SectionTitle
+import me.kavishdevar.librepods.presentation.components.StyledList
+import me.kavishdevar.librepods.presentation.components.StyledListItem
+import me.kavishdevar.librepods.presentation.components.screenBottomPadding
+import me.kavishdevar.librepods.presentation.components.screenTopPadding
+import me.kavishdevar.librepods.presentation.theme.DesignSystem
+import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
+import me.kavishdevar.librepods.presentation.theme.Radius
+import me.kavishdevar.librepods.presentation.theme.Spacing
 import me.kavishdevar.librepods.utils.LogCollector
 import java.io.File
 import java.text.SimpleDateFormat
@@ -114,6 +129,85 @@ fun CustomIconButton(
         contentAlignment = Alignment.Center
     ) {
         content()
+    }
+}
+
+@Composable
+private fun LogButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    if (LocalDesignSystem.current == DesignSystem.Material) {
+        FilledTonalButton(
+            onClick = onClick,
+            modifier = modifier.heightIn(min = 48.dp),
+            enabled = enabled
+        ) {
+            ProvideTextStyle(MaterialTheme.typography.labelMedium) { content() }
+        }
+    } else {
+        Button(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = RoundedCornerShape(10.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isSystemInDarkTheme()) Color(0xFF333333) else Color(0xFFDDDDDD),
+                contentColor = if (isSystemInDarkTheme()) Color.White else Color.Black
+            ),
+            content = content
+        )
+    }
+}
+
+/** The Material style's list of saved logs. */
+@Composable
+private fun SavedLogsList(
+    logs: List<File>,
+    onOpen: (File) -> Unit,
+    onDelete: (File) -> Unit,
+    onDeleteAll: () -> Unit
+) {
+    Column {
+        // StyledList only collects its rows once, so start over when the logs change.
+        key(logs.toList()) {
+            StyledList(title = stringResource(R.string.saved_logs)) {
+                if (logs.isEmpty()) {
+                    StyledListItem(name = stringResource(R.string.no_logs_found))
+                }
+                logs.forEach { file ->
+                    StyledListItem(
+                        name = file.name,
+                        description = DateUtils.formatDateTime(
+                            LocalContext.current,
+                            file.lastModified(),
+                            DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH
+                        ),
+                        onClick = { onOpen(file) },
+                        trailingContent = {
+                            IconButton(onClick = { onDelete(file) }) {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = stringResource(R.string.delete_file, file.name),
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    )
+                }
+            }
+        }
+        if (logs.size > 1) {
+            TextButton(
+                onClick = onDeleteAll,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.align(Alignment.End)
+            ) {
+                Text(stringResource(R.string.delete_all), style = MaterialTheme.typography.labelMedium)
+            }
+        }
     }
 }
 
@@ -147,13 +241,14 @@ fun TroubleshootingScreen() {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     var showBottomSheet by remember { mutableStateOf(false) }
 
-    val backgroundColor = if (isSystemInDarkTheme()) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
-    val textColor = if (isSystemInDarkTheme()) Color.White else Color.Black
-    val accentColor = if (isSystemInDarkTheme()) Color(0xFF007AFF) else Color(0xFF3C6DF5)
-    val buttonBgColor = if (isSystemInDarkTheme()) Color(0xFF333333) else Color(0xFFDDDDDD)
+    val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
+    val scheme = MaterialTheme.colorScheme
+    val isDarkTheme = isSystemInDarkTheme()
+    val backgroundColor = if (m3eEnabled) scheme.surface else if (isDarkTheme) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+    val textColor = if (m3eEnabled) scheme.onSurface else if (isDarkTheme) Color.White else Color.Black
+    val accentColor = if (m3eEnabled) scheme.primary else if (isDarkTheme) Color(0xFF007AFF) else Color(0xFF3C6DF5)
 
     var instructionText by remember { mutableStateOf("") }
-    val isDarkTheme = isSystemInDarkTheme()
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
@@ -210,13 +305,85 @@ fun TroubleshootingScreen() {
         showBottomSheet = true
     }
 
+    val deleteSelectedLog = {
+        selectedLogFile?.let { file ->
+            if (file.delete()) {
+                savedLogs.remove(file)
+                Toast.makeText(
+                    context,
+                    "Log file deleted",
+                    Toast.LENGTH_SHORT
+                )
+                    .show()
+            } else {
+                Toast.makeText(
+                    context,
+                    "Failed to delete log file",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        showDeleteDialog = false
+    }
+
+    val deleteAllLogs = {
+        coroutineScope.launch(Dispatchers.IO) {
+            var deletedCount = 0
+            savedLogs.forEach { file ->
+                if (file.delete()) {
+                    deletedCount++
+                }
+            }
+            withContext(Dispatchers.Main) {
+                if (deletedCount > 0) {
+                    savedLogs.clear()
+                    Toast.makeText(
+                        context,
+                        "Deleted $deletedCount log files",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Toast.makeText(
+                        context,
+                        "Failed to delete log files",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+        showDeleteAllDialog = false
+    }
+
+    if (m3eEnabled) {
+        GlassDialog(
+            visible = showDeleteDialog && selectedLogFile != null,
+            title = stringResource(R.string.delete_log),
+            message = stringResource(R.string.delete_log_message),
+            confirmText = stringResource(R.string.delete),
+            dismissText = stringResource(R.string.cancel),
+            onConfirm = deleteSelectedLog,
+            onDismiss = { showDeleteDialog = false },
+            destructive = true
+        )
+        GlassDialog(
+            visible = showDeleteAllDialog,
+            title = stringResource(R.string.delete_all_logs),
+            message = stringResource(R.string.delete_all_logs_message),
+            confirmText = stringResource(R.string.delete_all),
+            dismissText = stringResource(R.string.cancel),
+            onConfirm = deleteAllLogs,
+            onDismiss = { showDeleteAllDialog = false },
+            destructive = true
+        )
+    }
+
     val backdrop = rememberLayerBackdrop()
 
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
-        val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 84.dp
-        val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
+        val topPadding = screenTopPadding()
+        val bottomPadding = screenBottomPadding()
 
         Column(
             modifier = Modifier
@@ -228,110 +395,122 @@ fun TroubleshootingScreen() {
         ) {
             Spacer(modifier = Modifier.height(topPadding))
 
-            Text(
-                text = stringResource(R.string.saved_logs),
-                style = TextStyle(
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = textColor.copy(alpha = 0.6f),
-                    fontFamily = FontFamily(Font(R.font.sf_pro))
-                ),
-                modifier = Modifier.padding(16.dp, bottom = 4.dp, top = 8.dp)
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            if (savedLogs.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            backgroundColor,
-                            RoundedCornerShape(28.dp)
-                        )
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = stringResource(R.string.no_logs_found),
-                        fontSize = 16.sp,
-                        color = textColor
-                    )
-                }
+            if (m3eEnabled) {
+                SavedLogsList(
+                    logs = savedLogs,
+                    onOpen = { openLogBottomSheet(it) },
+                    onDelete = {
+                        selectedLogFile = it
+                        showDeleteDialog = true
+                    },
+                    onDeleteAll = { showDeleteAllDialog = true }
+                )
             } else {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            backgroundColor,
-                            RoundedCornerShape(28.dp)
-                        )
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    Row(
+                Text(
+                    text = stringResource(R.string.saved_logs),
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = textColor.copy(alpha = 0.6f),
+                        fontFamily = FontFamily(Font(R.font.sf_pro))
+                    ),
+                    modifier = Modifier.padding(16.dp, bottom = 4.dp, top = 8.dp)
+                )
+
+                Spacer(modifier = Modifier.height(2.dp))
+
+                if (savedLogs.isEmpty()) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .background(
+                                backgroundColor,
+                                RoundedCornerShape(28.dp)
+                            )
+                            .padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Total Logs: ${savedLogs.size}",
+                            text = stringResource(R.string.no_logs_found),
                             fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
                             color = textColor
                         )
-
-                        if (savedLogs.size > 1) {
-                            TextButton(
-                                onClick = { showDeleteAllDialog = true },
-                                colors = ButtonDefaults.textButtonColors(
-                                    contentColor = MaterialTheme.colorScheme.error
-                                )
-                            ) {
-                                Text("Delete All")
-                            }
-                        }
                     }
-
-                    savedLogs.forEach { logFile ->
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                backgroundColor,
+                                RoundedCornerShape(28.dp)
+                            )
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 8.dp)
-                                .clickable {
-                                    openLogBottomSheet(logFile)
-                                },
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = logFile.name,
-                                    fontSize = 16.sp,
-                                    color = textColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            Text(
+                                text = "Total Logs: ${savedLogs.size}",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = textColor
+                            )
 
-                                Text(
-                                    text = SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.US)
-                                        .format(Date(logFile.lastModified())),
-                                    fontSize = 14.sp,
-                                    color = textColor.copy(alpha = 0.6f)
-                                )
-                            }
-
-                            CustomIconButton(
-                                onClick = {
-                                    selectedLogFile = logFile
-                                    showDeleteDialog = true
+                            if (savedLogs.size > 1) {
+                                TextButton(
+                                    onClick = { showDeleteAllDialog = true },
+                                    colors = ButtonDefaults.textButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.error
+                                    )
+                                ) {
+                                    Text("Delete All")
                                 }
+                            }
+                        }
+
+                        savedLogs.forEach { logFile ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp)
+                                    .clickable {
+                                        openLogBottomSheet(logFile)
+                                    },
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    contentDescription = "Delete",
-                                    tint = MaterialTheme.colorScheme.error
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = logFile.name,
+                                        fontSize = 16.sp,
+                                        color = textColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+
+                                    Text(
+                                        text = SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.US)
+                                            .format(Date(logFile.lastModified())),
+                                        fontSize = 14.sp,
+                                        color = textColor.copy(alpha = 0.6f)
+                                    )
+                                }
+
+                                CustomIconButton(
+                                    onClick = {
+                                        selectedLogFile = logFile
+                                        showDeleteDialog = true
+                                    }
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Delete",
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                }
                             }
                         }
                     }
@@ -345,14 +524,9 @@ fun TroubleshootingScreen() {
                 enter = fadeIn(animationSpec = tween(300)),
                 exit = fadeOut(animationSpec = tween(300))
             ) {
-                Button(
+                LogButton(
                     onClick = { showTroubleshootingSteps = true },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = buttonBgColor,
-                        contentColor = textColor
-                    ),
                     enabled = !isCollectingLogs
                 ) {
                     Text(stringResource(R.string.collect_logs))
@@ -369,16 +543,20 @@ fun TroubleshootingScreen() {
                 Column {
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    Text(
-                        text = stringResource(R.string.troubleshooting_steps),
-                        style = TextStyle(
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Light,
-                            color = textColor.copy(alpha = 0.6f),
-                            fontFamily = FontFamily(Font(R.font.sf_pro))
-                        ),
-                        modifier = Modifier.padding(16.dp, bottom = 2.dp, top = 8.dp)
-                    )
+                    if (m3eEnabled) {
+                        SectionTitle(stringResource(R.string.troubleshooting_steps))
+                    } else {
+                        Text(
+                            text = stringResource(R.string.troubleshooting_steps),
+                            style = TextStyle(
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Light,
+                                color = textColor.copy(alpha = 0.6f),
+                                fontFamily = FontFamily(Font(R.font.sf_pro))
+                            ),
+                            modifier = Modifier.padding(16.dp, bottom = 2.dp, top = 8.dp)
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(2.dp))
 
@@ -399,16 +577,18 @@ fun TroubleshootingScreen() {
 
                         Text(
                             text = instructionText,
-                            fontSize = 16.sp,
-                            color = textColor.copy(alpha = textAlpha.value),
-                            lineHeight = 22.sp
+                            style = if (m3eEnabled) MaterialTheme.typography.bodyMedium else LocalTextStyle.current.copy(
+                                fontSize = 16.sp,
+                                lineHeight = 22.sp
+                            ),
+                            color = textColor.copy(alpha = textAlpha.value)
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))
 
                         when (currentStep) {
                             0 -> {
-                                Button(
+                                LogButton(
                                     onClick = {
                                         coroutineScope.launch {
                                             logCollector.openXposedSettings(context)
@@ -417,18 +597,13 @@ fun TroubleshootingScreen() {
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = buttonBgColor,
-                                        contentColor = textColor
-                                    )
                                 ) {
                                     Text("Open Xposed Settings")
                                 }
                             }
 
                             1 -> {
-                                Button(
+                                LogButton(
                                     onClick = {
                                         currentStep = 2
                                         isCollectingLogs = true
@@ -499,11 +674,6 @@ fun TroubleshootingScreen() {
                                         }
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = buttonBgColor,
-                                        contentColor = textColor
-                                    )
                                 ) {
                                     Text("Continue")
                                 }
@@ -529,7 +699,7 @@ fun TroubleshootingScreen() {
                                     if (currentStep == 3) {
                                         Spacer(modifier = Modifier.height(16.dp))
 
-                                        Button(
+                                        LogButton(
                                             onClick = {
                                                 coroutineScope.launch {
                                                     logCollector.addLogMarker(
@@ -551,11 +721,6 @@ fun TroubleshootingScreen() {
                                                     }
                                                 }
                                             },
-                                            shape = RoundedCornerShape(10.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = buttonBgColor,
-                                                contentColor = textColor
-                                            ),
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                         ) {
@@ -570,7 +735,7 @@ fun TroubleshootingScreen() {
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.Center
                                 ) {
-                                    Button(
+                                    LogButton(
                                         onClick = {
                                             selectedLogFile?.let { file ->
                                                 val fileUri = FileProvider.getUriForFile(
@@ -595,11 +760,6 @@ fun TroubleshootingScreen() {
                                                 )
                                             }
                                         },
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = buttonBgColor,
-                                            contentColor = textColor
-                                        ),
                                         modifier = Modifier.width(150.dp)
                                     ) {
                                         Icon(
@@ -612,7 +772,7 @@ fun TroubleshootingScreen() {
 
                                     Spacer(modifier = Modifier.width(16.dp))
 
-                                    Button(
+                                    LogButton(
                                         onClick = {
                                             selectedLogFile?.let { file ->
                                                 saveLauncher.launch(
@@ -620,11 +780,6 @@ fun TroubleshootingScreen() {
                                                 )
                                             }
                                         },
-                                        shape = RoundedCornerShape(10.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = buttonBgColor,
-                                            contentColor = textColor
-                                        ),
                                         modifier = Modifier.width(150.dp)
                                     ) {
                                         Icon(
@@ -638,17 +793,12 @@ fun TroubleshootingScreen() {
 
                                 Spacer(modifier = Modifier.height(16.dp))
 
-                                Button(
+                                LogButton(
                                     onClick = {
                                         currentStep = 0
                                         showTroubleshootingSteps = false
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = buttonBgColor,
-                                        contentColor = textColor
-                                    )
                                 ) {
                                     Text("Done")
                                 }
@@ -658,7 +808,7 @@ fun TroubleshootingScreen() {
                 }
             }
 
-            if (showDeleteDialog && selectedLogFile != null) {
+            if (!m3eEnabled && showDeleteDialog && selectedLogFile != null) {
                 AlertDialog(
                     onDismissRequest = { showDeleteDialog = false },
                     title = { Text("Delete Log File") },
@@ -667,26 +817,7 @@ fun TroubleshootingScreen() {
                     },
                     confirmButton = {
                         TextButton(
-                            onClick = {
-                                selectedLogFile?.let { file ->
-                                    if (file.delete()) {
-                                        savedLogs.remove(file)
-                                        Toast.makeText(
-                                            context,
-                                            "Log file deleted",
-                                            Toast.LENGTH_SHORT
-                                        )
-                                            .show()
-                                    } else {
-                                        Toast.makeText(
-                                            context,
-                                            "Failed to delete log file",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
-                                    }
-                                }
-                                showDeleteDialog = false
-                            }
+                            onClick = deleteSelectedLog
                         ) {
                             Text("Delete", color = MaterialTheme.colorScheme.error)
                         }
@@ -699,7 +830,7 @@ fun TroubleshootingScreen() {
                 )
             }
 
-            if (showDeleteAllDialog) {
+            if (!m3eEnabled && showDeleteAllDialog) {
                 AlertDialog(
                     onDismissRequest = { showDeleteAllDialog = false },
                     title = { Text("Delete All Logs") },
@@ -708,33 +839,7 @@ fun TroubleshootingScreen() {
                     },
                     confirmButton = {
                         TextButton(
-                            onClick = {
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    var deletedCount = 0
-                                    savedLogs.forEach { file ->
-                                        if (file.delete()) {
-                                            deletedCount++
-                                        }
-                                    }
-                                    withContext(Dispatchers.Main) {
-                                        if (deletedCount > 0) {
-                                            savedLogs.clear()
-                                            Toast.makeText(
-                                                context,
-                                                "Deleted $deletedCount log files",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        } else {
-                                            Toast.makeText(
-                                                context,
-                                                "Failed to delete log files",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }
-                                    }
-                                }
-                                showDeleteAllDialog = false
-                            }
+                            onClick = deleteAllLogs
                         ) {
                             Text("Delete All", color = MaterialTheme.colorScheme.error)
                         }
@@ -750,7 +855,159 @@ fun TroubleshootingScreen() {
             Spacer(modifier = Modifier.height(bottomPadding))
         }
 
-        if (showBottomSheet) {
+        val logViewer: @Composable () -> Unit = {
+            LaunchedEffect(selectedLogFile) {
+                if (!logContentLoaded) {
+                    delay(300)
+                    withContext(Dispatchers.IO) {
+                        isLoadingLogContent = true
+                        logContent = try {
+                            selectedLogFile?.readText() ?: ""
+                        } catch (e: Exception) {
+                            "Error loading log content: ${e.message}"
+                        }
+                        isLoadingLogContent = false
+                        logContentLoaded = true
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (m3eEnabled) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 12.dp).padding(bottom = 32.dp))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                ) {
+                    Text(
+                        text = selectedLogFile?.name ?: "Log Content",
+                        style = if (m3eEnabled) MaterialTheme.typography.bodyLargeEmphasized else TextStyle(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            fontFamily = FontFamily(Font(R.font.sf_pro))
+                        ),
+                        color = textColor
+                    )
+                    Text(
+                        text = SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.US)
+                            .format(Date(selectedLogFile?.lastModified() ?: 0)),
+                        style = if (m3eEnabled) MaterialTheme.typography.bodySmall else LocalTextStyle.current.copy(
+                            fontSize = 14.sp,
+                            fontFamily = FontFamily(Font(R.font.sf_pro))
+                        ),
+                        color = if (m3eEnabled) scheme.onSurfaceVariant else textColor.copy(alpha = 0.7f)
+                    )
+                }
+
+                if (isLoadingLogContent) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .height(300.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = accentColor)
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .height(300.dp)
+                            .background(
+                                color = if (m3eEnabled) scheme.surface else Color.Black,
+                                shape = RoundedCornerShape(if (m3eEnabled) Radius.group else 8.dp)
+                            )
+                    ) {
+                        val horizontalScrollState = rememberScrollState()
+                        val verticalScrollState = rememberScrollState()
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(if (m3eEnabled) Spacing.l else 8.dp)
+                                .horizontalScroll(horizontalScrollState)
+                                .verticalScroll(verticalScrollState)
+                        ) {
+                            Text(
+                                text = logContent,
+                                fontSize = 14.sp,
+                                color = if (m3eEnabled) scheme.onSurface else Color.LightGray,
+                                lineHeight = 20.sp,
+                                fontFamily = FontFamily.Monospace,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    LogButton(
+                        onClick = {
+                            selectedLogFile?.let { file ->
+                                val fileUri = FileProvider.getUriForFile(
+                                    context,
+                                    "${context.packageName}.provider",
+                                    file
+                                )
+                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_STREAM, fileUri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(
+                                    Intent.createChooser(
+                                        shareIntent,
+                                        "Share log file"
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "Share"
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Share")
+                    }
+
+                    LogButton(
+                        onClick = {
+                            selectedLogFile?.let { file ->
+                                saveLauncher.launch(file.absolutePath)
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_save),
+                            contentDescription = "Save"
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Save")
+                    }
+                }
+            }
+        }
+
+        if (m3eEnabled) {
+            GlassSheet(
+                visible = showBottomSheet,
+                title = selectedLogFile?.name.orEmpty(),
+                onDismiss = { showBottomSheet = false }
+            ) { logViewer() }
+        } else if (showBottomSheet) {
             ModalBottomSheet(
                 onDismissRequest = { showBottomSheet = false },
                 sheetState = sheetState,
@@ -758,156 +1015,7 @@ fun TroubleshootingScreen() {
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 tonalElevation = 8.dp
             ) {
-                LaunchedEffect(selectedLogFile) {
-                    if (!logContentLoaded) {
-                        delay(300)
-                        withContext(Dispatchers.IO) {
-                            isLoadingLogContent = true
-                            logContent = try {
-                                selectedLogFile?.readText() ?: ""
-                            } catch (e: Exception) {
-                                "Error loading log content: ${e.message}"
-                            }
-                            isLoadingLogContent = false
-                            logContentLoaded = true
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .padding(bottom = 32.dp)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 12.dp),
-                    ) {
-                        Text(
-                            text = selectedLogFile?.name ?: "Log Content",
-                            style = TextStyle(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp,
-                                fontFamily = FontFamily(Font(R.font.sf_pro))
-                            ),
-                            color = textColor
-                        )
-                        Text(
-                            text = SimpleDateFormat("MMM dd, yyyy HH:mm", Locale.US)
-                                .format(Date(selectedLogFile?.lastModified() ?: 0)),
-                            fontSize = 14.sp,
-                            color = textColor.copy(alpha = 0.7f),
-                            fontFamily = FontFamily(Font(R.font.sf_pro))
-                        )
-                    }
-
-                    if (isLoadingLogContent) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(300.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = accentColor)
-                        }
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(300.dp)
-                                .background(
-                                    color = Color.Black,
-                                    shape = RoundedCornerShape(8.dp)
-                                )
-                        ) {
-                            val horizontalScrollState = rememberScrollState()
-                            val verticalScrollState = rememberScrollState()
-
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(8.dp)
-                                    .horizontalScroll(horizontalScrollState)
-                                    .verticalScroll(verticalScrollState)
-                            ) {
-                                Text(
-                                    text = logContent,
-                                    fontSize = 14.sp,
-                                    color = Color.LightGray,
-                                    lineHeight = 20.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                selectedLogFile?.let { file ->
-                                    val fileUri = FileProvider.getUriForFile(
-                                        context,
-                                        "${context.packageName}.provider",
-                                        file
-                                    )
-                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_STREAM, fileUri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(
-                                        Intent.createChooser(
-                                            shareIntent,
-                                            "Share log file"
-                                        )
-                                    )
-                                }
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = buttonBgColor,
-                                contentColor = textColor
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Share,
-                                contentDescription = "Share"
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Share")
-                        }
-
-                        Button(
-                            onClick = {
-                                selectedLogFile?.let { file ->
-                                    saveLauncher.launch(file.absolutePath)
-                                }
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = buttonBgColor,
-                                contentColor = textColor
-                            ),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_save),
-                                contentDescription = "Save"
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Save")
-                        }
-                    }
-                }
+                logViewer()
             }
         }
     }

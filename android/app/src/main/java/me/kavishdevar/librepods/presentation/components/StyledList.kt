@@ -47,7 +47,7 @@ fun StyledList(
             ) {
                 Text(
                     text = it,
-                    color = if (m3eEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.sectionHeader,
+                    color = if (m3eEnabled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.sectionHeader,
                     style = MaterialTheme.typography.labelSmallEmphasized
                 )
             }
@@ -82,6 +82,19 @@ fun StyledList(
         )
         Spacer(modifier = Modifier.height(4.dp))
     }
+}
+
+/** The Material style's heading above a card that isn't a [StyledList]. */
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelSmallEmphasized,
+        modifier = modifier
+            .padding(horizontal = 16.dp)
+            .padding(top = 4.dp, bottom = 12.dp)
+    )
 }
 
 class StyledListScope {

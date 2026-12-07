@@ -11,4 +11,9 @@
     <color name="light_blue_600">#FF039BE5</color>
     <color name="light_blue_900">#FF01579B</color>
     <color name="colorBackground">#FFFFFF</color>
+    <color name="notification_glass_rim_start">#FFFFFFFF</color>
+    <color name="notification_glass_rim_end">#FFC9CBD3</color>
+    <color name="notification_glass_start">#FFE6E8EE</color>
+    <color name="notification_glass_end">#FFF4F5F8</color>
+    <color name="notification_mode_icon">#FF55565C</color>
 </resources>

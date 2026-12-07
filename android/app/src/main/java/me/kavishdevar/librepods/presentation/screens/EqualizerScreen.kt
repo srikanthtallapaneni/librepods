@@ -25,23 +25,21 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.visible
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -52,7 +50,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -67,10 +67,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -78,7 +88,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -90,12 +102,21 @@ import com.kyant.backdrop.highlight.Highlight
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import me.kavishdevar.librepods.R
+import me.kavishdevar.librepods.presentation.components.GlassHandle
 import me.kavishdevar.librepods.presentation.components.StyledButton
 import me.kavishdevar.librepods.presentation.components.StyledList
 import me.kavishdevar.librepods.presentation.components.StyledListItem
+import me.kavishdevar.librepods.presentation.components.animateHandleLift
+import me.kavishdevar.librepods.presentation.components.handleSource
+import me.kavishdevar.librepods.presentation.components.screenBottomPadding
+import me.kavishdevar.librepods.presentation.components.screenTopPadding
 import me.kavishdevar.librepods.presentation.theme.DesignSystem
+import me.kavishdevar.librepods.presentation.theme.GlassBackdrop
 import me.kavishdevar.librepods.presentation.theme.LibrePodsTheme
 import me.kavishdevar.librepods.presentation.theme.LocalDesignSystem
+import me.kavishdevar.librepods.presentation.theme.Radius
+import me.kavishdevar.librepods.presentation.theme.Spacing
+import me.kavishdevar.librepods.presentation.theme.rememberGlassBackdrop
 import me.kavishdevar.librepods.presentation.viewmodel.AirPodsUiState
 import me.kavishdevar.librepods.presentation.viewmodel.AirPodsViewModel
 import me.kavishdevar.librepods.presentation.viewmodel.demoState
@@ -107,9 +128,8 @@ import kotlin.time.Duration.Companion.milliseconds
 fun EqualizerRoute(viewModel: AirPodsViewModel) {
     val state by viewModel.uiState.collectAsState()
 
-    val m3eEnabled = LocalDesignSystem.current == DesignSystem.Material
-    val topPadding = if (m3eEnabled) 0.dp else WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 84.dp
-    val bottomPadding = if (m3eEnabled) 0.dp else WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
+    val topPadding = screenTopPadding()
+    val bottomPadding = screenBottomPadding()
 
     Box (
         modifier = Modifier
@@ -207,13 +227,17 @@ fun EqualizerScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
 
-                EqualizerCard(
-                    lowOffset = offsets[0],
-                    midOffset = offsets[1],
-                    highOffset = offsets[2]
-                )
+                if (LocalDesignSystem.current == DesignSystem.Material) {
+                    MaterialEqualizerCard(offsets, maxOffset)
+                } else {
+                    EqualizerCard(
+                        lowOffset = offsets[0],
+                        midOffset = offsets[1],
+                        highOffset = offsets[2]
+                    )
+                }
 
-                val resetButtonEnabled = remember { derivedStateOf { !offsets.all { it.floatValue == 0f } } }
+                val resetButtonEnabled = remember(offsets) { derivedStateOf { !offsets.all { it.floatValue == 0f } } }
 
                 StyledButton(
                     onClick = {
@@ -720,6 +744,156 @@ fun EqualizerCard(
             }
         }
     }
+}
+
+/**
+ * The Material style's three-band curve. [offsets] hold each band's distance from flat in px, from
+ * -[maxOffset] (full boost, at the top) to [maxOffset].
+ */
+@Composable
+private fun MaterialEqualizerCard(offsets: List<MutableFloatState>, maxOffset: Float) {
+    val scheme = MaterialTheme.colorScheme
+    val handleSize = 48.dp
+    val graphHeight = with(LocalDensity.current) { (maxOffset * 2).toDp() } + handleSize
+    val bands = listOf(R.string.eq_low, R.string.eq_mid, R.string.eq_high)
+    val interactionSources = remember { List(bands.size) { MutableInteractionSource() } }
+    val lifts = interactionSources.map { animateHandleLift(it.collectIsDraggedAsState().value) }
+    val lifted by remember { derivedStateOf { lifts.any { it.value > 0.01f } } }
+    val curveBackdrop = rememberGlassBackdrop()
+
+    // Low frequencies stay on the left in right-to-left languages too.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(scheme.surface, RoundedCornerShape(Radius.card))
+                .padding(Spacing.l)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(graphHeight)
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize().handleSource(curveBackdrop, lifted)) {
+                    val flat = size.height / 2
+                    val x = List(3) { size.width * (2 * it + 1) / 6f }
+                    val y = offsets.map { flat + it.floatValue }
+                    val grid = 1.dp.toPx()
+
+                    x.forEach { drawLine(scheme.outlineVariant, Offset(it, flat - maxOffset), Offset(it, flat + maxOffset), grid) }
+                    drawLine(
+                        scheme.outline, Offset(0f, flat), Offset(size.width, flat), grid,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
+                    )
+
+                    val bend = size.width / 6f
+                    val curve = Path().apply {
+                        moveTo(0f, y[0])
+                        lineTo(x[0], y[0])
+                        for (i in 0..1) cubicTo(x[i] + bend, y[i], x[i + 1] - bend, y[i + 1], x[i + 1], y[i + 1])
+                        lineTo(size.width, y[2])
+                    }
+                    val fill = Path().apply {
+                        addPath(curve)
+                        lineTo(size.width, size.height)
+                        lineTo(0f, size.height)
+                        close()
+                    }
+                    drawPath(fill, Brush.verticalGradient(listOf(scheme.primary.copy(alpha = 0.24f), Color.Transparent)))
+                    drawPath(curve, scheme.primary, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
+                }
+                Row(modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    offsets.forEachIndexed { index, offset ->
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                            EqualizerHandle(
+                                label = stringResource(bands[index]),
+                                offset = offset,
+                                maxOffset = maxOffset,
+                                interactionSource = interactionSources[index],
+                                lift = { lifts[index].value },
+                                backdrop = curveBackdrop,
+                                modifier = Modifier.size(handleSize)
+                            )
+                        }
+                    }
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth()) {
+                offsets.forEachIndexed { index, offset ->
+                    // The handle already reads out the band and its value.
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clearAndSetSemantics { },
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = stringResource(bands[index]),
+                            style = MaterialTheme.typography.labelMediumEmphasized,
+                            color = scheme.onSurface
+                        )
+                        Text(
+                            text = bandLevelText(offset.floatValue, maxOffset),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = scheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EqualizerHandle(
+    label: String,
+    offset: MutableFloatState,
+    maxOffset: Float,
+    interactionSource: MutableInteractionSource,
+    lift: () -> Float,
+    backdrop: GlassBackdrop,
+    modifier: Modifier = Modifier
+) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .offset { IntOffset(0, offset.floatValue.roundToInt()) }
+            .draggable(
+                orientation = Orientation.Vertical,
+                interactionSource = interactionSource,
+                state = rememberDraggableState { delta ->
+                    offset.floatValue = (offset.floatValue + delta).coerceIn(-maxOffset, maxOffset)
+                }
+            )
+            .semantics {
+                contentDescription = label
+                stateDescription = bandLevelText(offset.floatValue, maxOffset)
+                progressBarRangeInfo = ProgressBarRangeInfo(bandLevel(offset.floatValue, maxOffset).toFloat(), -50f..50f)
+                setProgress { level ->
+                    offset.floatValue = -level.coerceIn(-50f, 50f) / 50f * maxOffset
+                    true
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        GlassHandle(
+            lift = lift,
+            backdrop = backdrop,
+            under = scheme.surface,
+            color = scheme.primary,
+            restSize = DpSize(24.dp, 24.dp),
+            heldSize = DpSize(52.dp, 52.dp),
+            zoom = 1.15f
+        )
+    }
+}
+
+/** The AirPods take 0 to 100 with 50 as flat. Shown as -50 to +50. */
+private fun bandLevel(offset: Float, maxOffset: Float): Int = (-offset / maxOffset * 50).roundToInt()
+
+private fun bandLevelText(offset: Float, maxOffset: Float): String {
+    val level = bandLevel(offset, maxOffset)
+    return if (level > 0) "+$level" else level.toString()
 }
 
 @Preview(name = "Apple")
