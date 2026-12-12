@@ -83,6 +83,10 @@ object MediaController {
     private var earPauseAt = 0L
     // Media players running before the pause key, to tell whether the key stopped one.
     private var playersBeforePause = 0
+    // What the last playback callback saw, to spot one caused only by a notification sound.
+    private var lastMediaPlayers = -1
+    private var lastIsActiveSeen: Boolean? = null
+    private var lastOtherSounds: Set<Int>? = null
 
     fun initialize(audioManager: AudioManager, sharedPreferences: SharedPreferences) {
         if (this::audioManager.isInitialized) {
@@ -120,6 +124,20 @@ object MediaController {
             super.onPlaybackConfigChanged(configs)
             val now = SystemClock.uptimeMillis()
             val isActive = audioManager.isMusicActive
+            // A notification or message tone (WhatsApp's sent sound, for example) starting or
+            // stopping over music changes nothing for the media players, so leave it alone. Only
+            // skipped when a non-media sound came or went, so a pause or play is never missed.
+            val mediaPlayers = configs?.count { isMediaPlayer(it) } ?: mediaPlayerCount()
+            val otherSounds = configs?.filterNot { isMediaPlayer(it) }?.map { it.hashCode() }?.toSet()
+            val onlyOtherSoundsChanged = otherSounds != null && otherSounds != lastOtherSounds &&
+                mediaPlayers == lastMediaPlayers && isActive == lastIsActiveSeen
+            lastMediaPlayers = mediaPlayers
+            lastIsActiveSeen = isActive
+            lastOtherSounds = otherSounds
+            if (onlyOtherSoundsChanged) {
+                Log.d("MediaController", "Ignoring playback change from a notification or system sound")
+                return
+            }
             Log.d("MediaController", "Playback config changed, iPausedTheMedia: $iPausedTheMedia, isActive: $isActive, pausedForOtherDevice: $pausedForOtherDevice, lastKnownIsMusicActive: $lastKnownIsMusicActive")
 
             if (!isActive && lastPlayWithReplay && now - lastPlayTime < 2500L) {
@@ -430,12 +448,13 @@ object MediaController {
     }
 
     // Unlike isMusicActive, which stays true for a few seconds after a pause, this updates at once.
-    private fun mediaPlayerCount(): Int = audioManager.activePlaybackConfigurations.count {
-        when (it.audioAttributes.usage) {
+    private fun mediaPlayerCount(): Int = audioManager.activePlaybackConfigurations.count { isMediaPlayer(it) }
+
+    private fun isMediaPlayer(config: AudioPlaybackConfiguration): Boolean =
+        when (config.audioAttributes.usage) {
             AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_UNKNOWN -> true
             else -> false
         }
-    }
 
     @Synchronized
     fun startSpeaking() {
